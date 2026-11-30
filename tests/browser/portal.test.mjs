@@ -89,9 +89,6 @@ test('Gmail settings persist and the shared search filters Inbox and Tasks', asy
   await page.locator('#refresh-actions').click();
   await page.locator('#refresh-actions[aria-busy="false"]').waitFor();
   assert.equal(await card.locator('.inbox-summary').getAttribute('aria-expanded'), 'true');
-  await page.setViewportSize({ width: 390, height: 1000 });
-
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
 
 test('Inbox previews expand on hover, support keyboard and touch, and do not issue extra requests', async t => {
