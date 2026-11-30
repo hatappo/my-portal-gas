@@ -83,6 +83,11 @@
         )
       : [],
   );
+  $effect(() => {
+    const start = slots.find(slot => !slot.gap && slot.start > view.now)?.start;
+    const minutes = view.settings.alertMinutes;
+    commands.updateReminder(start !== undefined && minutes > 0 ? { start, minutes } : null);
+  });
   let lastEvent = $derived(
     slots
       .filter((slot) => !slot.gap)

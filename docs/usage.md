@@ -212,7 +212,7 @@ Optional notices highlight the next scheduled appointment's own card one, two, t
 
 ### Offline preview
 
-Preview enables a fictional calendar by default and never contacts Google. Its relative-time fixtures include past, current, next and later appointments, free time and an all-day event. Calendar settings persist in preview localStorage independently of production. Select the Calendar tab to view the schedule.
+Preview enables a fictional calendar by default and never contacts Google. On a fresh preview, the next sample appointment starts in 15 minutes and the notice defaults to 15 minutes. Within the same day, refreshing calendar data keeps the sample appointment times fixed. Calendar settings persist in preview localStorage independently of production. Select the Calendar tab to view the schedule.
 
 | URL parameter | Scenario |
 | --- | --- |

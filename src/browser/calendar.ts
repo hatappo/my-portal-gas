@@ -1,7 +1,8 @@
+import { writable } from 'svelte/store';
 import { createCell, mountView } from './view';
 import CalendarHost from './CalendarHost.svelte';
 import type { CalendarPlacement } from './portal-navigation';
-import { calendarErrorText, type CalendarViewState, type CalendarCommands } from './calendar-types';
+import { calendarErrorText, type CalendarViewState, type CalendarCommands, type CalendarReminder } from './calendar-types';
 /** Bounded RPCs, without logging upstream responses or exposing authorization tokens. */
 function rpc<T>(send: (runner: GasRunner) => void): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -207,7 +208,14 @@ export function initializeCalendar(placement: CalendarPlacement) {
       if (state.initialized) tick();
     }
   }
+  const reminder = writable<CalendarReminder>(null);
+  let lastReminder: CalendarReminder = null;
   const commands: CalendarCommands = {
+    updateReminder(next) {
+      if (next?.start === lastReminder?.start && next?.minutes === lastReminder?.minutes) return;
+      lastReminder = next;
+      reminder.set(next);
+    },
     refresh() {
       if (!state.initialized) void initialize();
       else void load(true);
@@ -307,5 +315,5 @@ export function initializeCalendar(placement: CalendarPlacement) {
     if (open && state.initialized) tick();
   });
   void initialize();
-  return { tick };
+  return { tick, reminder };
 }

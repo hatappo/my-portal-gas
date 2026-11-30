@@ -248,7 +248,7 @@ test('External navigation negotiates header ownership, validates commands and re
       openSettings() { calls.push('settings'); snapshot.page = 'settings'; changed(); },
       home() { calls.push('home'); snapshot.page = 'home'; changed(); },
       toggle(id) { if (id === 'calendar') { calls.push(id); snapshot.panels = [id]; changed(); } },
-    });
+    }, { subscribe(fn) { fn({start: 100000, minutes: 2}); return () => calls.push('unsubscribed'); } });
     const send = (action, props = {}, envelope = {}) => dom.window.dispatchEvent(new dom.window.MessageEvent('message', {
       origin, source: dom.window, data: { type: 'my-portal:navigation-command', nonce, action, ...props }, ...envelope,
     }));
@@ -267,7 +267,13 @@ test('External navigation negotiates header ownership, validates commands and re
     send('home'); send('toggle', { panel: 'calendar' }); assert.deepEqual(sent.at(-1).data.state.panels, ['calendar']);
     send('disconnect'); assert.equal(header.hidden, false);
     assert.equal(sent.at(-1).data.state.attached, false);
-    send('connect'); bridge.dispose(); assert.equal(header.hidden, false);
+    assert.ok(!sent.some(message => message.data.type === 'my-portal:calendar-badge'));
+    send('connect', { calendarBadge: true });
+    assert.equal(sent.at(-1).origin, origin);
+    assert.equal(sent.at(-1).data.type, 'my-portal:calendar-badge');
+    assert.deepEqual(sent.at(-1).data.reminder, {start: 100000, minutes: 2});
+    bridge.dispose(); assert.equal(header.hidden, false);
+    assert.equal(calls.at(-1), 'unsubscribed');
     send('connect'); assert.equal(header.hidden, false);
   } finally { dom.window.close(); }
 });
