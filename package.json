@@ -1,6 +1,6 @@
 {
   "name": "my-portal-gas",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "A personal work portal built with Google Apps Script.",
   "type": "module",
   "packageManager": "npm@12.2.2",
