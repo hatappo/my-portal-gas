@@ -1,55 +1,46 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { browser, catalog } from './helpers.mjs';
+import { browser } from './helpers.mjs';
 
-const selected = (document) => document.querySelector('[role="tab"][aria-selected="true"]').id;
+const pageOf = doc => doc.getElementById('settings-panel').hidden ? 'home' : 'settings';
+const visible = doc => ['calendar', 'actions'].filter(id => !doc.getElementById(id + '-panel').hidden);
 
-test('Open each tab directly from the hash and fall back safely for absent or unknown routes', (t) => {
-  for (const [hash, tab] of [['#calendar', 'calendar'], ['#links', 'tools'], ['#inbox-and-tasks', 'actions'], ['#settings', 'settings'], ['', 'tools'], ['#unknown', 'tools'], ['#%ZZ', 'tools']]) {
-    const app = browser((window) => window.history.replaceState(null, '', '/?state=empty' + hash));
+test('Open the main page with both panels, honor direct links and validate stored preferences', t => {
+  for (const [hash, saved, expected] of [['', null, ['calendar','actions']], ['#calendar',null,['calendar']],
+    ['#inbox-and-tasks',null,['actions']], ['#unknown','invalid',['calendar','actions']], ['#home','[]',['calendar','actions']],
+    ['#home','["inbox-and-tasks"]',['actions']]]) {
+    const app = browser(window => {
+      window.history.replaceState(null, '', '/?state=empty' + hash);
+      if (saved) window.localStorage.setItem('portal-visible-panels', saved);
+    });
     t.after(() => app.dom.window.close());
-    assert.equal(selected(app.document), 'tab-' + tab);
-    assert.equal(app.dom.window.location.search, '?state=empty');
+    assert.deepEqual(visible(app.document), expected);
     assert.equal(app.dom.window.history.length, 1);
-    app.requests[0].success(catalog);
-    assert.equal(selected(app.document), 'tab-' + tab, 'Catalog arrival does not change the route');
   }
 });
 
-test('Local tab navigation supports back and forward, retains queries and drafts, and avoids duplicate entries', async (t) => {
-  const app = browser((window) => window.history.replaceState(null, '', '/?state=empty#links'));
+test('Independent panel choices persist and settings round trips preserve queries and drafts', async t => {
+  const app = browser();
   t.after(() => app.dom.window.close());
-  const { window } = app.dom;
-  const doc = app.document;
-  app.requests[0].success(catalog);
-  doc.getElementById('search').value = 'guide';
-  doc.getElementById('search').dispatchEvent(new window.Event('input', { bubbles: true }));
-  doc.getElementById('tab-actions').click();
-  assert.equal(window.location.hash, '#inbox-and-tasks');
-  doc.getElementById('tab-actions').click();
-  assert.equal(window.history.length, 2);
-  doc.getElementById('tab-actions').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    await new Promise(resolve => setTimeout(resolve, 60));
-  assert.equal(window.location.hash, '#settings');
-  doc.getElementById('setting-name').value = 'Unsaved name';
-  const travel = (direction) => new Promise((resolve) => {
-    window.addEventListener('popstate', resolve, { once: true });
-    window.history[direction]();
-  });
-  await travel('back');
-  assert.equal(selected(doc), 'tab-actions');
-  await travel('back');
-  assert.equal(selected(doc), 'tab-tools');
-  await travel('forward');
-  assert.equal(selected(doc), 'tab-actions');
-  assert.equal(window.location.search, '?state=empty');
-  assert.equal(doc.getElementById('setting-name').value, 'Unsaved name');
-  assert.equal(doc.getElementById('search').value, 'guide');
-  assert.equal(app.requests.length, 1);
-  const changed = new Promise((resolve) => window.addEventListener('hashchange', resolve, { once: true }));
-  window.location.hash = '#settings';
-  await changed;
-  assert.equal(selected(doc), 'tab-settings');
+  const {document: doc, dom: {window}} = app;
+  const click = id => doc.getElementById(id).click();
+  doc.getElementById('actions-search').value = 'guide';
+  click('tab-calendar'); click('tab-actions');
+  assert.deepEqual(visible(doc), ['actions']);
+  assert.equal(window.localStorage.getItem('portal-visible-panels'), '["inbox-and-tasks"]');
+  click('tab-settings');
+  assert.equal(pageOf(doc), 'settings');
+  assert.deepEqual(visible(doc), []);
+  doc.getElementById('setting-name').value = 'Draft';
+  click('portal-back');
+  assert.deepEqual(visible(doc), ['actions']);
+  click('tab-actions');
+  assert.deepEqual(visible(doc), ['actions']);
+  assert.equal(doc.getElementById('actions-search').value, 'guide');
+  const back = new Promise(resolve => window.addEventListener('popstate', resolve, {once:true}));
+  window.history.back(); await back;
+  assert.equal(pageOf(doc), 'settings');
+  assert.equal(doc.getElementById('setting-name').value, 'Draft');
 });
 
 function gasBrowser(t) {
@@ -71,14 +62,14 @@ function gasBrowser(t) {
 test('GAS reads and updates the outer web app URL while retaining query parameters', (t) => {
   const app = gasBrowser(t);
   app.initial('settings');
-  assert.equal(selected(app.document), 'tab-settings');
-  app.document.getElementById('tab-actions').click();
-  assert.deepEqual(JSON.parse(JSON.stringify(app.pushes)), [[null, null, 'inbox-and-tasks']]);
+  assert.equal(pageOf(app.document), 'settings');
+  app.document.getElementById('portal-back').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(app.pushes)), [[null, null, 'home']]);
   assert.equal(app.dom.window.location.hash, '#unrelated', 'Never route the sandbox iframe URL');
   app.pop('links');
-  assert.equal(selected(app.document), 'tab-tools');
+  assert.equal(pageOf(app.document), 'home');
   app.pop('settings');
-  assert.equal(selected(app.document), 'tab-settings');
+  assert.equal(pageOf(app.document), 'settings');
   assert.equal(app.pushes.length, 1, 'History replay must not push another entry');
 });
 
@@ -86,28 +77,28 @@ test('Delayed initial GAS location cannot override user navigation or a newer hi
   const clicked = gasBrowser(t);
   clicked.document.getElementById('tab-actions').click();
   clicked.initial('settings');
-  assert.equal(selected(clicked.document), 'tab-actions');
+  assert.equal(pageOf(clicked.document), 'home');
   const popped = gasBrowser(t);
   popped.pop('settings');
   popped.initial('inbox-and-tasks');
-  assert.equal(selected(popped.document), 'tab-settings');
+  assert.equal(pageOf(popped.document), 'settings');
 });
 
 test('The skip link hash keeps the current tab and unavailable history does not break the UI', (t) => {
   const app = gasBrowser(t);
   app.initial('settings');
   app.pop('main');
-  assert.equal(selected(app.document), 'tab-settings');
+  assert.equal(pageOf(app.document), 'settings');
   app.dom.window.google.script.history.push = () => { throw new Error('unavailable'); };
-  app.document.getElementById('tab-actions').click();
-  assert.equal(selected(app.document), 'tab-actions');
+  app.document.getElementById('portal-back').click();
+  assert.equal(pageOf(app.document), 'home');
 });
 
 test('Settings subroutes open the correct panel and safely handle unknown section links', (t) => {
   for (const [hash, section] of [['settings', 'appearance'], ['settings/appearance', 'appearance'], ['settings/sources', 'sources'], ['settings/extension', 'extension'], ['settings/missing', 'appearance']]) {
     const app = browser((window) => window.history.replaceState(null, '', '#' + hash));
     t.after(() => app.dom.window.close());
-    assert.equal(selected(app.document), 'tab-settings');
+    assert.equal(pageOf(app.document), 'settings');
     assert.equal(app.document.querySelector('.settings-tabs [aria-selected="true"]').id, 'settings-tab-' + section);
     assert.equal(app.document.querySelectorAll('.settings-subpanel:not([hidden])').length, 1);
     assert.equal(app.document.getElementById('settings-' + section + '-panel').hidden, false);
@@ -125,8 +116,7 @@ test('Settings keyboard navigation and history preserve drafts and keep parent t
     await new Promise(resolve => setTimeout(resolve, 60));
   assert.equal(window.location.hash, '#settings/sources');
   assert.equal(doc.activeElement.id, 'settings-tab-sources');
-  assert.equal(selected(doc), 'tab-settings');
-  doc.getElementById('setting-sheet-name').value = 'Draft sheet';
+  assert.equal(pageOf(doc), 'settings');
   doc.getElementById('settings-tab-sources').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
     await new Promise(resolve => setTimeout(resolve, 60));
   assert.equal(window.location.hash, '#settings/extension');
@@ -137,9 +127,9 @@ test('Settings keyboard navigation and history preserve drafts and keep parent t
   window.history.back(); await back;
   assert.equal(doc.getElementById('settings-sources-panel').hidden, false);
   assert.equal(doc.getElementById('setting-name').value, 'Draft title');
-  assert.equal(doc.getElementById('setting-sheet-name').value, 'Draft sheet');
-  doc.getElementById('tab-tools').click(); doc.getElementById('tab-settings').click();
+  doc.getElementById('portal-back').click(); doc.getElementById('tab-settings').click();
   assert.equal(window.location.hash, '#settings/sources');
+  doc.getElementById('settings-tab-sources').focus();
   doc.getElementById('settings-tab-sources').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     await new Promise(resolve => setTimeout(resolve, 60));
   assert.equal(window.location.hash, '#settings/appearance');
@@ -153,7 +143,7 @@ test('GAS settings subtabs use the outer history bridge', (t) => {
   const app = gasBrowser(t);
   app.initial('settings/sources');
   assert.equal(app.document.getElementById('settings-sources-panel').hidden, false);
-  app.document.getElementById('tab-actions').click();
+  app.document.getElementById('portal-back').click();
   app.document.getElementById('tab-settings').click();
   app.document.getElementById('settings-tab-sources').click();
   assert.equal(app.document.getElementById('settings-sources-panel').hidden, false);

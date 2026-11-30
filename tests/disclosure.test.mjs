@@ -1,46 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { browser, catalog } from './helpers.mjs';
+import { browser } from './helpers.mjs';
 
 test('Disclosure panels retain controller nodes and exclude closed content from interaction', (t) => {
   const app = browser();
   t.after(() => app.dom.window.close());
   const doc = app.document;
   assert.equal(doc.querySelectorAll('details').length, 0);
-  assert.equal(doc.querySelectorAll('.portal-disclosure').length, 6);
-  const advanced = doc.querySelector('.tools-advanced-settings > .disclosure-trigger');
-  assert.equal(advanced.getAttribute('aria-expanded'), 'false');
-  advanced.click();
-  assert.equal(advanced.getAttribute('aria-expanded'), 'true');
-  const code = doc.getElementById('favicon-finder-code');
+  const code = doc.querySelector('.github-pat-help .disclosure-body');
   const panel = code.closest('.portal-disclosure-content');
-  const trigger = code.closest('.portal-disclosure').querySelector('button');
+  const trigger = doc.querySelector('.github-pat-help .disclosure-trigger');
   assert.equal(trigger.getAttribute('aria-expanded'), 'false');
   assert.equal(panel.getAttribute('aria-hidden'), 'true');
   assert.equal(panel.hasAttribute('inert'), true);
-  const value = code.value;
+  const value = code.textContent;
   trigger.click();
   assert.equal(trigger.getAttribute('aria-expanded'), 'true');
   assert.equal(trigger.getAttribute('aria-controls'), panel.id);
   assert.equal(panel.getAttribute('aria-hidden'), 'false');
   assert.equal(panel.hasAttribute('inert'), false);
   trigger.click(); trigger.click();
-  assert.equal(doc.getElementById('favicon-finder-code'), code);
-  assert.equal(code.value, value);
+  assert.equal(doc.querySelector('.github-pat-help .disclosure-body'), code);
+  assert.equal(code.textContent, value);
 });
 
-test('Warnings update while closed and translated help preserves the open state and trigger focus', (t) => {
+test('Translated help preserves open state and focus', t => {
   const app = browser();
   t.after(() => app.dom.window.close());
   const doc = app.document;
-  const warningList = doc.getElementById('warning-list');
-  app.requests[0].success({ ...catalog, issues: [{ row: 2, message: 'Enter a valid URL.' }] });
-  assert.equal(doc.getElementById('warning-list'), warningList);
-  assert.match(warningList.textContent.trim(), /2/);
-  const warningTrigger = doc.querySelector('#warnings .disclosure-trigger');
-  assert.equal(warningTrigger.getAttribute('aria-expanded'), 'false');
-  warningTrigger.click();
-  assert.equal(warningTrigger.getAttribute('aria-expanded'), 'true');
   doc.getElementById('tab-settings').click();
   doc.getElementById('settings-tab-sources').click();
   const help = doc.querySelector('.github-pat-help .disclosure-trigger');

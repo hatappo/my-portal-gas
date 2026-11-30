@@ -23,21 +23,26 @@ async function pageFor(t, options = {}) {
   await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
   t.after(async () => { await context.close(); assert.deepEqual(errors, []); });
   await page.goto(base);
-  await page.waitForSelector('#directory[aria-busy="false"] .tool-card');
+  await page.waitForSelector('#actions-search');
   return page;
 }
 
 async function selectPortalTab(page, tab) {
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await page.locator('#tab-' + tab).click();
+  const back = page.locator('#portal-back');
+  if (await back.isVisible()) {
+    if (tab === 'settings') return;
+    await back.click();
+  }
+  const button = page.locator('#tab-' + tab);
+  if (tab === 'settings' || await button.getAttribute('aria-pressed') !== 'true') await button.click();
 }
 
 test('Tabs preserve drafts and history; defaults only apply after saving', async t => {
   const page = await pageFor(t, { reducedMotion: 'reduce' });
-  await page.locator('#tab-tools').focus();
+  await page.locator('#tab-calendar').focus();
   await page.keyboard.press('ArrowRight');
-  await page.waitForFunction(() => document.activeElement.id === 'tab-actions' && document.getElementById('tab-actions').getAttribute('aria-selected') === 'true');
-  assert.ok(page.url().endsWith('#inbox-and-tasks'));
+  await page.waitForFunction(() => document.activeElement.id === 'tab-actions');
+  assert.equal(await page.locator('#tab-calendar').getAttribute('aria-pressed'), 'true');
   await selectPortalTab(page, 'settings');
   await page.locator('#setting-name').fill('Draft portal');
   await page.locator('#settings-tab-sources').click();
@@ -80,33 +85,6 @@ test('Disclosure keyboard operation keeps closed content inert and respects redu
   await trigger.click();
   assert.ok((await body.boundingBox()).height > 0);
 });
-
-for (const theme of ['cerberus-light', 'dracula-dark']) {
-  test(`Cards retain natural heights and row spacing in ${theme}`, async t => {
-    const page = await pageFor(t, { reducedMotion: 'reduce' });
-    await page.evaluate(theme => { const selection = PortalThemes.resolve(theme); document.documentElement.dataset.theme = selection.palette; document.documentElement.dataset.colorScheme = selection.scheme; }, theme);
-    for (const width of [1280, 800, 390, 320]) {
-      await page.setViewportSize({ width, height: 900 });
-      const result = await page.evaluate(() => {
-        const cards = [...document.querySelectorAll('.tool-card')];
-        cards[0].querySelector('.tool-description').textContent = 'Short.';
-        cards[1].querySelector('.tool-description').textContent = 'Long content that must not stretch adjacent cards. '.repeat(16);
-        const bounds = cards.map(card => { const r = card.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; });
-        const cols = getComputedStyle(document.getElementById('tools')).gridTemplateColumns.split(' ').length;
-        const tag = cards[0].querySelector('.tool-tag');
-        return { bounds, cols, overflow: document.documentElement.scrollWidth > innerWidth,
-          tagFill: getComputedStyle(tag).backgroundColor, cardFill: getComputedStyle(cards[0]).backgroundColor };
-      });
-      assert.equal(result.overflow, false, `${width}px overflow`);
-      assert.notEqual(result.tagFill, result.cardFill);
-      if (result.cols > 1) {
-        assert.equal(result.bounds[0].top, result.bounds[1].top);
-        assert.ok(result.bounds[1].height > result.bounds[0].height + 80);
-        assert.ok(result.bounds[result.cols].top > Math.max(...result.bounds.slice(0, result.cols).map(r => r.bottom)));
-      }
-    }
-  });
-}
 
 test('GitHub and Slack share one refresh control; Slack settings work on a narrow screen', async t => {
   const page = await pageFor(t, { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
@@ -190,72 +168,6 @@ test('Task reason badges remain readable across light and dark themes without ty
   assert.equal(await page.locator('.action-item-list > li').count(), 7);
 });
 
-test('Tools and Actions share counter, timestamp and refresh styling', async t => {
-  const page = await pageFor(t, { reducedMotion: 'reduce' });
-  const selectors = {
-    tools: ['#count', '#catalog-freshness', '#refresh-catalog', '.filter-toolbar'],
-    actions: ['#actions-count', '#actions-freshness', '#refresh-actions', '.actions-summary'],
-  };
-  for (const width of [1280, 390, 320]) {
-    await page.setViewportSize({ width, height: 900 });
-    const controls = {};
-    for (const tab of ['tools', 'actions']) {
-      await selectPortalTab(page, tab);
-      if (tab === 'actions') await page.waitForSelector('#action-items[aria-busy="false"] .action-item-list');
-      controls[tab] = await page.evaluate(selectors => {
-        const style = (selector, keys) => {
-          const value = getComputedStyle(document.querySelector(selector));
-          return Object.fromEntries(keys.map(key => [key, value[key]]));
-        };
-        const button = ['fontSize', 'fontWeight', 'borderRadius', 'minHeight'];
-        return {
-          counter: style(selectors[0], ['fontSize', 'fontFamily', 'fontVariantNumeric']),
-          time: document.querySelector(selectors[1]).textContent,
-          refresh: style(selectors[2], button),
-          summary: style(selectors[3], ['gap']),
-        };
-      }, selectors[tab]);
-      assert.match(controls[tab].time, /^Retrieved \d{2}:\d{2}$/);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${tab} at ${width}px`);
-    }
-    for (const key of ['counter', 'refresh']) assert.deepEqual(controls.tools[key], controls.actions[key], `${key} at ${width}px`);
-  }
-});
-
-test('Filter chips reserve borders for selection and retain visible keyboard focus without resizing', async t => {
-  const page = await pageFor(t, { reducedMotion: 'reduce' });
-  for (const theme of ['cerberus-light', 'dracula-dark']) {
-    await page.evaluate(theme => { const selection = PortalThemes.resolve(theme); document.documentElement.dataset.theme = selection.palette; document.documentElement.dataset.colorScheme = selection.scheme; }, theme);
-    for (const tab of ['tools']) {
-      await selectPortalTab(page, tab);
-      const host = '#tags';
-      const chip = page.locator(host + ' .tag-button[aria-pressed="false"]').first();
-      const read = el => {
-        const style = getComputedStyle(el), bounds = el.getBoundingClientRect();
-        return { border: style.borderColor, shadow: style.boxShadow, width: bounds.width, height: bounds.height, outline: style.outlineStyle, outlineWidth: style.outlineWidth };
-      };
-      await chip.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished.catch(() => {}))));
-      const initial = await chip.evaluate(read);
-      assert.equal(initial.border, 'rgba(0, 0, 0, 0)');
-      assert.equal(initial.shadow, 'none');
-      await page.keyboard.press('Tab');
-      await chip.focus();
-      const focused = await chip.evaluate(read);
-      assert.equal(focused.outline, 'solid');
-      assert.equal(focused.outlineWidth, '2px');
-      // Keep a stable locator after aria-pressed changes.
-      const label = await chip.textContent();
-      await page.keyboard.press('Space');
-      const selected = await page.getByRole('button', { name: label, exact: true }).evaluate(read);
-      assert.notEqual(selected.border, 'rgba(0, 0, 0, 0)');
-      assert.notEqual(selected.shadow, 'none');
-      assert.equal(selected.width, initial.width);
-      assert.equal(selected.height, initial.height);
-      await page.locator(host + ' button').filter({ hasText: /^All$/ }).click();
-    }
-  }
-});
-
 test('Action search filters locally and remains usable at narrow widths', async t => {
   const page = await pageFor(t);
   await selectPortalTab(page, 'actions');
@@ -310,8 +222,7 @@ async function calendarPage(t, scenario = '', options = {}) {
   await page.goto(base + '/?calendar=' + scenario);
   await selectPortalTab(page, 'calendar');
   await page.locator('#calendar-panel .refresh-catalog[aria-busy="false"]').waitFor();
-  await page.locator('.calendar-panel-pin').click();
-  await selectPortalTab(page, 'tools');
+  await selectPortalTab(page, 'actions');
   return page;
 }
 
@@ -334,10 +245,13 @@ test('Calendar compact rows expand on hover and focus, and remain available acro
   await page.waitForFunction(() => document.querySelector('.calendar-event[data-state="past"]:not(.is-gap)').dataset.expanded === 'true');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await past.locator('button').evaluate(el => getComputedStyle(el).transitionDuration), '0s');
-  for (const tab of ['#tab-actions', '#tab-settings', '#tab-tools']) { await selectPortalTab(page, tab.replace('#tab-', '')); assert.equal(await page.locator('#calendar-panel').isVisible(), true); }
-  await page.getByRole('button', { name: 'Unpin calendar', exact: true }).click();
+  await selectPortalTab(page, 'settings');
   assert.equal(await page.locator('#calendar-panel').isVisible(), false);
-  assert.equal(await page.locator('#tab-tools').evaluate(el => el === document.activeElement), true);
+  await page.locator('#portal-back').click();
+  assert.equal(await page.locator('#calendar-panel').isVisible(), true);
+  await page.locator('#tab-calendar').click();
+  assert.equal(await page.locator('#actions-panel').isVisible(), true);
+
 });
 
 test('Calendar settings persist, narrow screens remain usable and in-page notices can be enabled', async t => {
@@ -346,8 +260,8 @@ test('Calendar settings persist, narrow screens remain usable and in-page notice
   await page.locator('#settings-tab-calendar').click();
   await page.locator('#settings-calendar-panel').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#settings-tab-calendar').textContent(), 'Calendar');
-  assert.equal(await page.locator('#calendar-panel').isVisible(), true);
-  assert.equal(await page.locator('#tab-settings').getAttribute('aria-selected'), 'true');
+  assert.equal(await page.locator('#calendar-panel').isVisible(), false);
+  assert.ok(await page.locator('#portal-back').isVisible());
   await page.getByRole('button', { name: 'Load calendars', exact: true }).click();
   await page.getByLabel('Personal', { exact: true }).check();
   await page.getByLabel('Calendar cache duration', { exact: true }).selectOption('900');
@@ -365,8 +279,8 @@ test('Calendar settings persist, narrow screens remain usable and in-page notice
   assert.equal(await page.getByLabel('Calendar cache duration', { exact: true }).inputValue(), '900');
   assert.equal(await page.getByLabel('Upcoming-event notice', { exact: true }).inputValue(), '5');
   assert.equal(await page.getByLabel('Animate upcoming events', { exact: true }).count(), 0);
-  await selectPortalTab(page, 'tools');
-  await page.locator('#tab-calendar').click();
+  await selectPortalTab(page, 'actions');
+  await selectPortalTab(page, 'calendar');
   await page.locator('.calendar-all-day-trigger').tap();
   assert.equal(await page.locator('.calendar-all-day-pin').getAttribute('aria-pressed'), 'true');
   await page.locator('.calendar-all-day-trigger').tap();
@@ -378,8 +292,8 @@ test('Calendar settings persist, narrow screens remain usable and in-page notice
     await page.setViewportSize({ width, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   }
-  await page.locator('.calendar-panel-pin').click();
-  await selectPortalTab(page, 'tools');
+  await page.locator('#tab-calendar').click();
+  await selectPortalTab(page, 'actions');
   await page.locator('#calendar-panel').waitFor({ state: 'hidden' });
 });
 
@@ -389,11 +303,11 @@ test('Calendar empty and partial states never imply false free time', async t =>
   assert.equal(await page.locator('.calendar-event.is-gap').count(), 0);
   assert.match(await page.locator('.calendar-notice').textContent(), /Some calendars could not be loaded/);
   await page.goto(base + '/?calendar=empty');
-  await page.locator('#tab-calendar').click();
+  await selectPortalTab(page, 'calendar');
   await page.getByText('No events today.', { exact: true }).waitFor();
   assert.equal(await page.locator('.calendar-event').count(), 0);
   await page.goto(base + '/?calendar=unauthorized');
-  await page.locator('#tab-calendar').click();
+  await selectPortalTab(page, 'calendar');
   await page.getByText('Calendar authorization is required. Run authorizePortal in the GAS editor and grant access.', { exact: true }).first().waitFor();
   assert.equal(await page.locator('#calendar-panel .refresh-catalog').isEnabled(), true);
 });
@@ -480,20 +394,20 @@ test('Calendar segmented filters preserve rows and always reserve layout space a
   assert.equal(await filters.getByRole('radio', { name: 'Free', exact: true }).isChecked(), true);
   for (const width of [1000, 800, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    const main = await page.locator('#directory').boundingBox(), panel = await page.locator('#calendar-panel').boundingBox();
+    const main = await page.locator('#actions-panel').boundingBox(), panel = await page.locator('#calendar-panel').boundingBox();
     assert.ok(panel.y + panel.height <= main.y + 1, 'Docked panel does not cover main content at ' + width);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   }
   await page.reload();
   await page.locator('#calendar-panel').waitFor({ state: 'visible' });
-  await page.getByRole('button', { name: 'Unpin calendar', exact: true }).click();
+  await page.locator('#tab-calendar').click();
   assert.equal(await page.locator('#calendar-panel').isVisible(), false);
-  assert.equal(await page.evaluate(() => localStorage.getItem('portal-calendar-pinned')), 'false');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('portal-visible-panels')).includes('calendar')), false);
 });
 
 test('Past calendar rows remain reachable top-down, then collapse together outside the schedule', async t => {
   const page = await calendarPage(t, 'overlap', { viewport: { width: 1440, height: 1100 } });
-  await selectPortalTab(page, 'calendar');
+  await page.locator('#tab-actions').click();
   await page.locator('.calendar-all-day').hover();
   await page.waitForTimeout(500);
   const rows = await page.locator('.calendar-event[data-state="past"]').all();
@@ -529,6 +443,8 @@ test('Calendar past inspection ends on current or future rows while explicit all
     await page.waitForFunction(() => document.querySelector('.calendar-event[data-state="past"]:not(.is-gap)').getBoundingClientRect().height === 10);
     assert.equal(await allDay.getAttribute('data-expanded'), 'false');
   }
+  // Keep the pointer outside the scrolling schedule while testing keyboard focus.
+  await page.mouse.move(0, 0);
   await past.locator('button').focus();
   assert.equal(await schedule.getAttribute('data-browsing-past'), 'true');
   await page.locator('.calendar-event[data-state="next"] button').focus();
@@ -564,22 +480,12 @@ test('Calendar uses Lucide pin actions, stronger Next badges and vertical detail
   assert.ok(await page.locator('.calendar-next-badge').evaluate(el => parseFloat(getComputedStyle(el).fontSize)) >= 11);
   for (const width of [1440, 1280, 1000, 700]) {
     await page.setViewportSize({ width, height: 1100 });
-    for (const tab of ['tools', 'actions']) {
-      await selectPortalTab(page, tab);
-      const toolbar = page.locator(tab === 'tools' ? '.directory-toolbar' : '.actions-toolbar');
-      const search = await toolbar.locator('.search-controls').boundingBox();
-      const controls = await toolbar.locator(tab === 'tools' ? '.filter-toolbar' : '#refresh-actions').boundingBox();
-      if (tab === 'tools' && width <= 760) {
-        assert.ok(controls.y >= search.y + search.height - 1, 'Compact controls sit below search');
-      } else if (tab === 'tools') {
-        assert.ok(Math.abs(search.y + search.height / 2 - controls.y - controls.height / 2) < 2, `${tab} controls should stay beside search at ${width}px`);
-      } else {
-        const counts = await toolbar.locator('.queue-counts').boundingBox();
-        assert.ok(Math.abs(counts.y + counts.height / 2 - controls.y - controls.height / 2) < 2, `Queue counters stay beside refresh at ${width}px`);
-        assert.ok(search.y <= counts.y + counts.height);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-      }
-    }
+    await selectPortalTab(page, 'actions');
+    const toolbar = page.locator('.actions-toolbar');
+    const counts = await toolbar.locator('.queue-counts').boundingBox();
+    const controls = await toolbar.locator('#refresh-actions').boundingBox();
+    assert.ok(Math.abs(counts.y + counts.height / 2 - controls.y - controls.height / 2) < 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   }
 });
 
@@ -588,7 +494,7 @@ test('Calendar hover waits 150ms, cancels brief passes, and keeps keyboard expan
   const page = await pageFor(t, { timezoneId: 'Asia/Tokyo', reducedMotion: 'reduce', viewport: { width: 1440, height: 1100 } });
   await page.clock.install({ time: new Date('2026-11-07T03:00:00Z') });
   await page.goto(base + '/?calendar=overlap');
-  await page.locator('#tab-calendar').click();
+  await page.locator('#tab-actions').click();
   await page.locator('#calendar-panel .refresh-catalog[aria-busy="false"]').waitFor();
   await page.clock.pauseAt(new Date('2026-11-07T03:01:00Z'));
   const header = page.locator('#calendar-panel .calendar-panel-controls');
@@ -621,7 +527,7 @@ test('Calendar countdown changes at remaining-minute boundaries using the existi
   const page = await pageFor(t, { timezoneId: 'Asia/Tokyo', reducedMotion: 'reduce' });
   await page.clock.install({ time: new Date('2026-11-07T03:00:00Z') });
   await page.goto(base + '/?calendar=pulse');
-  await page.locator('#tab-calendar').click();
+  await selectPortalTab(page, 'calendar');
   await page.locator('#calendar-panel .refresh-catalog[aria-busy="false"]').waitFor();
   await page.clock.pauseAt(new Date('2026-11-07T03:00:30Z'));
   const badge = page.locator('#calendar-panel .calendar-next-badge');
@@ -638,7 +544,7 @@ test('Current calendar cards keep colored remaining minutes readable through the
   await page.addInitScript(() => localStorage.setItem('portal-preview-calendar', JSON.stringify({ calendarIds: ['primary'], cacheSeconds: 21600, alertMinutes: 3 })));
   await page.clock.setFixedTime(new Date('2026-11-07T03:00:00Z'));
   await page.goto(base + '/?calendar=overlap');
-  await page.locator('#tab-calendar').click();
+  await selectPortalTab(page, 'calendar');
   await page.locator('#calendar-panel .refresh-catalog[aria-busy="false"]').waitFor();
   assert.equal(await page.locator('.calendar-remaining-label').count(), 2);
   assert.equal(await page.locator('.calendar-event mask').count(), 0);
@@ -668,16 +574,15 @@ test('Calendar upcoming card pulses without a modal or focus changes, and stops 
   const page = await pageFor(t, { timezoneId: 'Asia/Tokyo', viewport: { width: 1200, height: 900 } });
   await page.clock.install({ time: new Date('2026-11-07T03:00:00Z') });
   await page.goto(base + '/?calendar=pulse');
-  await page.locator('#tab-calendar').click();
+  await selectPortalTab(page, 'calendar');
   const card = page.locator('.calendar-event.is-approaching');
   await card.waitFor();
   assert.equal(await page.locator('[role=dialog]').count(), 0);
   assert.equal(await card.evaluate(el => getComputedStyle(el, '::before').animationName), 'calendar-upcoming-pulse');
   assert.equal(await card.evaluate(el => getComputedStyle(el, '::before').animationDuration), '1.8s');
   assert.equal(await card.locator('.calendar-next-badge').evaluate(el => getComputedStyle(el).animationName), 'none');
-  await page.locator('.calendar-panel-pin').click();
-  await selectPortalTab(page, 'tools');
-  const search = page.locator('#search');
+  await selectPortalTab(page, 'actions');
+  const search = page.locator('#actions-search');
   await search.fill('Address');
   await page.clock.runFor(60000);
   assert.equal(await search.evaluate(el => el === document.activeElement), true);
@@ -712,11 +617,8 @@ test('Calendar countdowns glitch only on value changes and honor reduced motion'
   await page.clock.setFixedTime(new Date('2026-11-07T03:02:00Z'));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   assert.equal(await page.evaluate(() => window.__calendarGlitches.length), 2);
-  const controls = page.locator('.calendar-panel-controls');
   assert.equal(await page.locator('#calendar-panel h2').count(), 0);
-  const close = controls.getByRole('button', { name: 'Unpin calendar' });
-  const buttonBox = await close.boundingBox(), iconBox = await close.locator('svg:visible').boundingBox();
-  assert.ok(Math.abs(buttonBox.y + buttonBox.height / 2 - iconBox.y - iconBox.height / 2) < 1);
+
 });
 
 test('Description preserves line breaks and Skeleton tabs indicate the selected panel', async t => {
@@ -736,12 +638,9 @@ test('Description preserves line breaks and Skeleton tabs indicate the selected 
   assert.ok(lineTops[1] > lineTops[0] && lineTops[2] > lineTops[1]);
   await page.reload();
   assert.equal(await copy.textContent(), description);
-  for (const id of ['#tab-tools', '#tab-actions', '#tab-settings']) {
-    const tab = page.locator(id);
-    await tab.click();
-    assert.equal(await tab.getAttribute('aria-selected'), 'true');
-    assert.notEqual(await tab.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
-  }
+  await selectPortalTab(page, 'actions');
+  assert.equal(await page.locator('#tab-actions').getAttribute('aria-pressed'), 'true');
+  await selectPortalTab(page, 'settings');
   await page.locator('#settings-tab-sources').click();
   await page.waitForFunction(() => {
     const tab = document.querySelector('.settings-tabs [aria-selected="true"]').getBoundingClientRect();
@@ -760,7 +659,7 @@ test('Calendar refresh is compact and Japanese countdowns keep clear of event li
   const refresh = page.locator('#calendar-panel .refresh-catalog');
   assert.equal((await refresh.locator('svg').boundingBox()).width, 14);
   assert.ok((await refresh.boundingBox()).height <= 28);
-  assert.equal((await page.locator('#refresh-catalog svg').boundingBox()).width, 18, 'Tools keeps its usual size');
+  assert.equal((await page.locator('#refresh-actions svg').boundingBox()).width, 18, 'Tools keeps its usual size');
   for (const width of [1000, 700, 320]) {
     await page.setViewportSize({ width, height: 900 });
     const badgeBox = await badge.boundingBox();
@@ -937,7 +836,6 @@ test('Service logos are embedded, accessible, and visible in Actions and Setting
   await page.locator('#settings-tab-sources').click();
   for (const service of ['gmail', 'slack', 'github']) assert.equal(await page.locator('#' + service + '-settings-title .service-logo[aria-hidden="true"]').count(), 1);
   await page.locator('#settings-tab-sources').click();
-  assert.equal(await page.locator('#spreadsheet-settings-title .service-logo-drive').isVisible(), true);
   await page.locator('#settings-tab-calendar').click();
   await page.locator('.calendar-settings h2 .service-logo-calendar').waitFor();
   // All brand SVGs decode from data URLs, including when every external request is blocked.
@@ -945,60 +843,31 @@ test('Service logos are embedded, accessible, and visible in Actions and Setting
     const urls = [...new Set(logos.map(logo => getComputedStyle(logo).backgroundImage.slice(5, -2)))];
     return Promise.all(urls.map(async url => { const image = new Image(); image.src = url; await image.decode(); return { inline: url.startsWith('data:image/svg+xml'), width: image.naturalWidth }; }));
   });
-  assert.equal(loaded.length, 5);
+  assert.equal(loaded.length, 4);
   assert.ok(loaded.every(image => image.inline && image.width > 0));
 });
 
 
-test('Cache settings lead each panel and advanced Tools controls preserve nested disclosure state', async t => {
+test('Cache settings lead each panel and changes persist', async t => {
   const page = await pageFor(t, { reducedMotion: 'reduce' });
   await selectPortalTab(page, 'settings');
   await page.locator('#settings-tab-sources').click();
   const before = async (a, b) => assert.ok((await page.locator(a).boundingBox()).y < (await page.locator(b).boundingBox()).y);
-  await before('#catalog-cache-seconds', '#spreadsheet-settings-title');
   const offset = async selector => (await page.locator(selector).boundingBox()).y - (await page.locator('.settings-tabs').boundingBox()).y;
-  const cacheOffset = await offset('#catalog-cache-seconds');
-  const common = await page.locator('#cache-help').textContent();
-  await page.locator('#catalog-cache-seconds').selectOption('3600');
-  await page.locator('#cache-settings-status').getByText('Saved', { exact: true }).waitFor();
-  const advanced = page.getByRole('button', { name: 'Advanced settings', exact: true });
-  assert.equal(await advanced.getAttribute('aria-expanded'), 'false');
-  assert.equal(await page.locator('#url-scheme-settings').isVisible(), false);
-  await advanced.focus(); await page.keyboard.press('Enter');
-  await page.locator('#favicon-finder-link').waitFor();
-  const scheme = page.locator('#url-scheme-settings input[value="data"]');
-  await scheme.uncheck();
-  await page.locator('#url-scheme-settings-status').getByText('Saved', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'If dragging does not work', exact: true }).click();
-  await page.locator('#favicon-finder-code').waitFor();
-  assert.match(await page.locator('#favicon-finder-code').inputValue(), /^javascript:/);
-  await advanced.click();
-  await page.locator('.tools-advanced-settings > .portal-disclosure-content[inert][aria-hidden="true"]').waitFor({ state: 'attached' });
-  await page.locator('#favicon-finder-code').evaluate(element => element.focus());
-  assert.notEqual(await page.evaluate(() => document.activeElement.id), 'favicon-finder-code');
-  await advanced.click();
-  assert.equal(await scheme.isChecked(), false);
-  assert.equal(await page.locator('#favicon-finder-code').isVisible(), true);
-  await page.locator('#settings-tab-sources').click();
+  const cacheOffset = await offset('#actions-cache-seconds');
+  const common = await page.locator('#actions-cache-help').textContent();
+  await page.locator('#actions-cache-seconds').selectOption('3600');
   await before('#actions-cache-seconds', '#gmail-settings-title');
-  assert.equal(await page.locator('#actions-cache-help').textContent(), common);
-  const catalogBox = await page.locator('#catalog-cache-seconds').boundingBox();
-  const actionsBox = await page.locator('#actions-cache-seconds').boundingBox();
-  assert.ok(Math.abs(catalogBox.y - actionsBox.y) < 1, 'Cache controls align in two columns');
-  assert.ok(actionsBox.x > catalogBox.x + catalogBox.width);
   assert.equal(await page.locator('.sources-cache-settings').evaluate(el => getComputedStyle(el).borderBottomWidth), '1px');
-  assert.equal(await page.locator('#links-spreadsheet-settings .tools-advanced-settings').count(), 1);
   assert.equal(await page.locator('.sources-cache-settings br').count(), 0);
   for (const width of [760, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await before('#catalog-cache-seconds', '#actions-cache-seconds');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await before('#actions-cache-seconds', '#spreadsheet-settings-title');
   await page.locator('#settings-tab-calendar').click();
   await before('[aria-labelledby="calendar-cache-label"]', '#calendar-settings-title');
-  assert.ok((await page.locator('#calendar-cache-help').textContent()).startsWith('Reuse data for this duration. Fetch latest bypasses the cache.'));
+  assert.ok((await page.locator('#calendar-cache-help').textContent()).startsWith(common.split(' Saved automatically.')[0]));
   assert.match(await page.locator('#calendar-cache-help').textContent(), /Use Save changes to apply/);
   assert.ok(Math.abs(await offset('[aria-labelledby="calendar-cache-label"]') - cacheOffset) <= 1);
   await page.locator('[aria-labelledby="calendar-cache-label"]').selectOption('900');
@@ -1010,9 +879,6 @@ test('Cache settings lead each panel and advanced Tools controls preserve nested
   await page.setViewportSize({ width: 390, height: 1000 });
   await page.screenshot({ path: '/tmp/cache-settings-calendar.png', fullPage: true });
   await page.locator('#settings-tab-sources').click();
-  assert.equal(await page.locator('#catalog-cache-seconds').inputValue(), '3600');
-  await page.getByRole('button', { name: 'Advanced settings', exact: true }).click();
-  assert.equal(await scheme.isChecked(), false);
   await page.screenshot({ path: '/tmp/cache-settings-tools.png', fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
@@ -1022,7 +888,7 @@ test('Inbox previews expand on hover, support keyboard and touch, and do not iss
   await page.goto(base + '/?gmail=ready#inbox-and-tasks');
   const summary = page.locator('.inbox-summary');
   await page.locator('#refresh-actions[aria-busy="false"]').waitFor();
-  assert.equal((await page.locator('#tab-actions').textContent()).trim(), 'Inbox & Tasks');
+  assert.equal(await page.locator('#tab-actions').getAttribute('aria-label'), 'Inbox & Tasks');
   assert.equal(await summary.getAttribute('aria-expanded'), 'false');
   assert.equal(await page.locator('.inbox-message-list').isVisible(), false);
   const retrieved = await page.locator('#actions-freshness').textContent();
@@ -1047,6 +913,7 @@ test('Inbox previews expand on hover, support keyboard and touch, and do not iss
   }
   const touch = await pageFor(t, { hasTouch: true, viewport: { width: 390, height: 1000 }, reducedMotion: 'reduce' });
   await touch.goto(base + '/?gmail=ready#inbox-and-tasks');
+  await touch.locator('#refresh-actions[aria-busy="false"]').waitFor();
   const button = touch.locator('.inbox-summary'); await button.waitFor();
   await button.tap(); await touch.locator('.inbox-message-title').first().waitFor();
   assert.equal(await button.getAttribute('aria-expanded'), 'true');
@@ -1112,8 +979,8 @@ test('Setup guidance links open their settings section by keyboard and preserve 
     await page.goBack();
     await page.locator('#actions-panel').waitFor({ state: 'visible' });
   }
-  await page.goto(base + '/?calendar=partial#links');
-  await page.locator('#tab-calendar').click();
+  await page.goto(base + '/?calendar=partial#inbox-and-tasks');
+  await selectPortalTab(page, 'calendar');
   const calendarLink = page.locator('#calendar-panel a.settings-guidance-link');
   await calendarLink.waitFor();
   await calendarLink.click();
@@ -1182,22 +1049,18 @@ test('Inbox hover opens after 150ms and cancels a brief pass', async t => {
 test('Header tabs support keyboard navigation at every width and preserve drafts and history', async t => {
   const page = await pageFor(t, { reducedMotion: 'reduce' });
   const navigation = page.locator('#portal-navigation');
-  assert.equal(await navigation.getByRole('tab').count(), 4);
-  await page.locator('#tab-tools').focus();
+  assert.equal(await navigation.getByRole('button').count(), 2);
   for (const width of [760, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    assert.equal(await navigation.isVisible(), true);
-    assert.equal(await page.locator('#tab-tools').evaluate(el => el === document.activeElement), true);
+    assert.ok(await navigation.isVisible());
   }
-  await page.keyboard.press('ArrowRight');
-  await page.locator('#actions-panel').waitFor({ state: 'visible' });
-  await page.keyboard.press('ArrowRight');
-  await page.locator('#calendar-panel').waitFor({ state: 'visible' });
-  assert.ok(page.url().endsWith('#calendar'));
-  await page.keyboard.press('End');
-  await page.locator('#settings-panel').waitFor({ state: 'visible' });
+  await page.locator('#tab-calendar').focus();
+  await page.keyboard.press('Space');
+  await page.locator('#calendar-panel').waitFor({ state: 'hidden' });
+  assert.ok(await page.locator('#actions-panel').isVisible());
+  await selectPortalTab(page, 'settings');
   await page.locator('#setting-name').fill('Preserved draft');
-  await selectPortalTab(page, 'tools');
+  await selectPortalTab(page, 'actions');
   await page.goBack();
   await page.locator('#setting-name').waitFor();
   assert.equal(await page.locator('#setting-name').inputValue(), 'Preserved draft');
@@ -1214,23 +1077,30 @@ test('Calendar direct links open a single unpinned panel and preserve the route 
   await page.goto(base + '/#calendar');
   await page.locator('#calendar-panel').waitFor();
   assert.equal(await page.locator('#calendar-panel').count(), 1);
-  assert.equal(await page.locator('#directory').isVisible(), false);
-  assert.equal(await page.locator('.calendar-panel-pin').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('#actions-panel').isVisible(), false);
+  assert.equal(await page.locator('.calendar-panel-pin').count(), 0);
   await page.reload();
   await page.locator('#calendar-panel').waitFor();
-  assert.equal(await page.locator('#tab-calendar').getAttribute('aria-selected'), 'true');
+  assert.equal(await page.locator('#tab-calendar').getAttribute('aria-pressed'), 'true');
 });
 
 
-test('Pinned calendar stays above the selected content at all widths without overflow', async t => {
+test('Calendar stays above Inbox & Tasks at all widths without overflow', async t => {
   const page = await calendarPage(t, 'overlap', { reducedMotion: 'reduce' });
-  for (const tab of ['tools', 'actions', 'settings']) {
-    await selectPortalTab(page, tab);
+  {
     for (const width of [1280, 761, 760, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       const panel = await page.locator('#calendar-panel').boundingBox();
-      const content = await page.locator(tab === 'tools' ? '#directory' : '#' + tab + '-panel').boundingBox();
-      assert.ok(panel.y + panel.height <= content.y + 1);
+      const content = await page.locator('#actions-panel').boundingBox();
+      const toolbar = await page.locator('.inbox-tasks-toolbar').boundingBox();
+      assert.equal(content.x, panel.x);
+      assert.equal(content.width, panel.width);
+      const inbox = await page.locator('#inbox-title:visible, #inbox-services').first().boundingBox();
+      assert.ok(Math.abs(content.y - (panel.y + panel.height) - 24) < 1);
+      assert.equal(await page.locator('#actions-panel').evaluate(el => getComputedStyle(el).borderTopWidth), '1px');
+      assert.ok(Math.abs(toolbar.y - content.y - 25) < 1);
+      const toolbarGap = inbox.y - (toolbar.y + toolbar.height);
+      assert.ok(Math.abs(toolbarGap - 8) < 1, `Inbox spacing at ${width}px: ${toolbarGap}px`);
       assert.ok(panel.height <= 450);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     }
@@ -1238,27 +1108,30 @@ test('Pinned calendar stays above the selected content at all widths without ove
 });
 
 
-test('Pinning is independent of tab selection and survives reload without duplicating the calendar', async t => {
+test('Each nonempty home layout survives settings and reload; the last selected panel stays on', async t => {
   const page = await calendarPage(t, 'overlap', { viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' });
-  await selectPortalTab(page, 'settings');
-  await page.locator('#setting-name').fill('Draft');
-  assert.equal(await page.locator('#calendar-panel').isVisible(), true);
-  assert.equal(await page.locator('#calendar-panel').getAttribute('role'), 'region');
-  assert.equal(await page.locator('.calendar-pinned-mark').count(), 1);
-  await page.locator('.calendar-panel-pin').click();
-  assert.equal(await page.locator('#calendar-panel').isVisible(), false);
-  assert.equal(await page.locator('#tab-settings').evaluate(el => el === document.activeElement), true);
-  assert.equal(await page.locator('#setting-name').inputValue(), 'Draft');
-  await selectPortalTab(page, 'calendar');
-  assert.equal(await page.locator('#calendar-panel').getAttribute('role'), 'tabpanel');
-  await page.locator('.calendar-panel-pin').click();
-  assert.ok(page.url().endsWith('#calendar'));
-  assert.equal(await page.locator('#calendar-panel').count(), 1);
-  await selectPortalTab(page, 'tools');
-  await page.reload();
-  await page.locator('#calendar-panel').waitFor();
-  assert.equal(await page.locator('.calendar-panel-pin').getAttribute('aria-pressed'), 'true');
-  assert.equal(await page.locator('#tab-tools').getAttribute('aria-selected'), 'true');
+  const calendar = page.locator('#calendar-panel'), tasks = page.locator('#actions-panel');
+  for (const [toggle, expected] of [[null,[true,true]], ['actions',[true,false]], ['actions',[true,true]], ['calendar',[false,true]]]) {
+    if (toggle) await page.locator('#tab-' + toggle).click();
+    if (expected.includes(false)) {
+      assert.equal(await tasks.evaluate(el => getComputedStyle(el).marginTop), '0px');
+      assert.equal(await tasks.evaluate(el => getComputedStyle(el).borderTopWidth), '0px');
+      assert.equal(await tasks.evaluate(el => getComputedStyle(el).paddingTop), '0px');
+    }
+    assert.deepEqual([await calendar.isVisible(),await tasks.isVisible()], expected);
+    await selectPortalTab(page, 'settings');
+    assert.deepEqual([await calendar.isVisible(),await tasks.isVisible()], [false,false]);
+    await page.locator('#portal-back').click();
+    assert.deepEqual([await calendar.isVisible(),await tasks.isVisible()], expected);
+    if (expected.includes(false)) {
+      const last = page.locator(expected[0] ? '#tab-calendar' : '#tab-actions');
+      await last.press('Space');
+      assert.equal(await last.getAttribute('aria-pressed'), 'true');
+    }
+    await page.reload();
+    await page.locator('.header-tabs').waitFor();
+    assert.deepEqual([await calendar.isVisible(), await tasks.isVisible()], expected);
+  }
 });
 
 
@@ -1302,31 +1175,6 @@ test('Diagnostics are collapsed below Tasks and remain readable on narrow screen
   await page.screenshot({ path: '/tmp/portal-diagnostics-desktop.png', fullPage: true });
 });
 
-test('Links saved-message card and unified Sources work on desktop and compact screens', async t => {
-  const page = await pageFor(t, { reducedMotion: 'reduce' });
-  await page.locator('.tool-card.is-saved-links').waitFor();
-  assert.match(await page.locator('.tool-card').first().textContent(), /Example workspace/);
-  const child = page.locator('.is-saved-links .related-links a').first();
-  assert.equal(await child.getAttribute('target'), '_blank');
-  assert.match(await child.locator('.related-label').textContent(), /…$/);
-  await child.hover();
-  await page.getByRole('tooltip').filter({ hasText: 'everyone joining the project' }).waitFor();
-  await page.mouse.move(0, 0);
-  await page.screenshot({ path: '/tmp/portal-slack-links-desktop.png', fullPage: true });
-  await selectPortalTab(page, 'settings');
-  await page.locator('#settings-tab-sources').click();
-  assert.ok(page.url().endsWith('#settings/sources'));
-  assert.deepEqual(await page.locator('#settings-sources-panel h2').allTextContents(), ['Links spreadsheet', 'Gmail', 'Slack', 'GitHub']);
-  assert.equal(await page.locator('#settings-sources-panel #slack-settings-form').count(), 1);
-  await page.screenshot({ path: '/tmp/portal-sources-desktop.png', fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await selectPortalTab(page, 'tools');
-  assert.ok(page.url().endsWith('#links'));
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await page.screenshot({ path: '/tmp/portal-slack-links-mobile.png', fullPage: true });
-});
-
-
 test('Skeleton palettes and appearance persist independently, with automatic device switching', async t => {
   const page = await pageFor(t, { reducedMotion: 'reduce', viewport: { width: 390, height: 900 } });
   await selectPortalTab(page, 'settings');
@@ -1357,17 +1205,6 @@ test('Skeleton palettes and appearance persist independently, with automatic dev
 
 test('Skeleton segmented controls track selection, keyboard changes and explicit appearance overrides', async t => {
   const page = await pageFor(t, { reducedMotion: 'reduce', colorScheme: 'light' });
-  const view = page.getByRole('radiogroup', { name: 'View mode' });
-  await view.getByRole('radio', { name: 'Cards', exact: true }).focus();
-  await page.keyboard.press('ArrowRight');
-  await page.locator('#table-view').waitFor({ state: 'visible' });
-  assert.equal(await view.getByRole('radio', { name: 'List', exact: true }).isChecked(), true);
-  await page.waitForFunction(() => {
-    const root = document.querySelector('.view-switch [role="radiogroup"]');
-    const indicator = root.querySelector('[data-part="indicator"]').getBoundingClientRect();
-    const item = root.querySelector('[data-part="item"][data-state="checked"]').getBoundingClientRect();
-    return indicator.width > 0 && Math.abs(item.x - indicator.x) < 1;
-  });
   await selectPortalTab(page, 'settings');
   const colors = async () => page.locator('.theme-mode [data-part="item-text"][data-state="checked"]').evaluate(el => ({
     text: getComputedStyle(el).color,
@@ -1422,61 +1259,25 @@ test('Inbox content fills its card and fully collapses; task rows retain padding
   }
 });
 
-test('View icons stay centered and readable, with anchored tooltips in light and dark modes', async t => {
-  const page = await pageFor(t, { reducedMotion: 'reduce' });
-  for (const scheme of ['light', 'dark']) {
-    await page.evaluate(scheme => { document.documentElement.dataset.colorScheme = scheme; }, scheme);
-    for (const mode of ['cards', 'list']) {
-      const label = page.locator('#view-' + mode + '-label');
-      await label.click();
-      await page.waitForFunction(mode => {
-        const item = document.getElementById('view-' + mode + '-label').getBoundingClientRect();
-        const indicator = document.querySelector('.view-switch [data-part="indicator"]').getBoundingClientRect();
-        return Math.abs(item.x - indicator.x) < 1;
-      }, mode);
-      const geometry = await label.evaluate(el => {
-        const item = el.getBoundingClientRect(), svg = el.querySelector('svg').getBoundingClientRect();
-        const text = el.querySelector('[data-part="item-text"]');
-        return { width: item.width, height: item.height, dx: item.x + item.width / 2 - svg.x - svg.width / 2, dy: item.y + item.height / 2 - svg.y - svg.height / 2, color: getComputedStyle(text).color };
-      });
-      assert.equal(geometry.width, 32); assert.equal(geometry.height, 32);
-      assert.ok(Math.abs(geometry.dx) < 1 && Math.abs(geometry.dy) < 1);
-      const otherColor = await page.locator('.view-switch [data-part="item"][data-state="unchecked"] [data-part="item-text"]').evaluate(el => getComputedStyle(el).color);
-      assert.notEqual(geometry.color, otherColor);
-      await label.hover();
-      const hint = page.getByRole('tooltip', { name: mode === 'cards' ? 'Cards' : 'List', exact: true });
-      await hint.waitFor();
-      await page.waitForFunction(mode => {
-        const item = document.getElementById('view-' + mode + '-label').getBoundingClientRect();
-        const hint = document.querySelector('[role="tooltip"]')?.getBoundingClientRect();
-        return hint && Math.abs(item.x + item.width / 2 - hint.x - hint.width / 2) < 2;
-      }, mode);
-      await page.mouse.move(0, 0); await label.blur();
-      await hint.waitFor({ state: 'hidden' });
-    }
-  }
-});
-
-
 test('Compact header icons remain small, centered and aligned across sections and screen widths', async t => {
   const page = await pageFor(t, { reducedMotion: 'reduce' });
   for (const width of [600, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
+    await page.waitForFunction(() => document.documentElement.dataset.compact === 'true');
     await page.locator('#portal-navigation').waitFor({ state: 'visible' });
-    for (const section of ['tools', 'actions', 'settings']) {
-      await selectPortalTab(page, section);
+    {
       const icons = await page.locator('.header-tab').evaluateAll(buttons => buttons.map(button => {
         const box = button.getBoundingClientRect(), icon = button.querySelector('svg').getBoundingClientRect();
         return { buttonWidth: box.width, buttonHeight: box.height, width: icon.width, height: icon.height, centerY: icon.y + icon.height / 2, dx: box.x + box.width / 2 - icon.x - icon.width / 2, dy: box.y + box.height / 2 - icon.y - icon.height / 2 };
       }));
-      assert.equal(icons.length, 4);
+      assert.equal(icons.length, 3);
       for (const icon of icons) {
         assert.equal(icon.buttonWidth, 30); assert.equal(icon.buttonHeight, 30);
         assert.equal(icon.width, 18); assert.equal(icon.height, 18);
         assert.ok(Math.abs(icon.dx) < 1 && Math.abs(icon.dy) < 1);
         assert.ok(Math.abs(icons[0].centerY - icon.centerY) < 1);
       }
-      assert.equal(await page.locator('.header-tab[aria-selected="true"]').getAttribute('id'), 'tab-' + section);
+      assert.equal(await page.locator('.header-tab[aria-pressed="true"]').count(), 2);
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.ok((await page.locator('.site-header').boundingBox()).height <= 44);
@@ -1489,17 +1290,29 @@ test('Calendar tab shares selected, idle and hover styles with the other tabs', 
   const appearance = locator => locator.evaluate(el => ({ filter: getComputedStyle(el).filter, color: getComputedStyle(el).color, background: getComputedStyle(el).backgroundColor, stroke: getComputedStyle(el.querySelector('svg')).strokeWidth }));
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await selectPortalTab(page, 'tools'); await page.mouse.move(0, 0);
-    const selected = await appearance(page.locator('#tab-tools'));
+    await selectPortalTab(page, 'calendar');
+    await selectPortalTab(page, 'actions');
+    const toggles = page.locator('#portal-navigation button');
+    assert.deepEqual(await toggles.allInnerTexts(), ['', '']);
+    assert.deepEqual(await toggles.evaluateAll(buttons => buttons.map(button => button.title)), ['Calendar', 'Inbox & Tasks']);
+    const seam = await page.locator('#portal-navigation').evaluate(group => {
+      const [left, right] = group.querySelectorAll('button');
+      return [right.getBoundingClientRect().left - left.getBoundingClientRect().right,
+        getComputedStyle(left).borderTopRightRadius, getComputedStyle(right).borderTopLeftRadius];
+    });
+    assert.deepEqual(seam, [0, '0px', '0px'], 'Selected neighbors meet at a straight edge');
+    if (await page.locator('#tab-calendar').getAttribute('aria-pressed') === 'true') await page.locator('#tab-calendar').click();
+    await page.mouse.move(0, 0);
+    const selected = await appearance(page.locator('#tab-actions'));
     const idle = await appearance(page.locator('#tab-calendar'));
     assert.notDeepEqual(selected, idle);
-    await page.locator('#tab-tools').hover();
-    assert.deepEqual(await appearance(page.locator('#tab-tools')), selected, 'Selected tabs do not change on hover');
+    await page.locator('#tab-actions').hover();
+    assert.deepEqual(await appearance(page.locator('#tab-actions')), selected, 'Selected tabs do not change on hover');
     await page.locator('#tab-calendar').hover();
     assert.notDeepEqual(await appearance(page.locator('#tab-calendar')), idle, 'Idle tabs respond to hover');
-    await selectPortalTab(page, 'calendar'); await page.mouse.move(0, 0);
+    await selectPortalTab(page, 'calendar'); await page.locator('#tab-actions').click(); await page.mouse.move(0, 0);
     assert.deepEqual(await appearance(page.locator('#tab-calendar')), selected);
-    assert.deepEqual(await appearance(page.locator('#tab-tools')), idle);
+    assert.deepEqual(await appearance(page.locator('#tab-actions')), idle);
   }
 });
 
@@ -1509,48 +1322,19 @@ test('Skeleton forms normalize checkboxes and selects and keep input and button 
   await selectPortalTab(page, 'settings');
   await page.locator('#settings-tab-sources').click();
   const font = locator => locator.evaluate(el => getComputedStyle(el).fontSize);
-  const select = page.locator('#catalog-cache-seconds');
-  const input = page.locator('#setting-spreadsheet');
-  const save = page.locator('#spreadsheet-settings-form button[type="submit"]');
+  const select = page.locator('#actions-cache-seconds');
   assert.equal(await font(select), '14px');
-  assert.equal(await font(input), '14px');
-  assert.equal(await font(save), '14px');
   assert.equal(await font(page.locator('#add-slack')), '12px');
   assert.equal(await select.evaluate(el => getComputedStyle(el).appearance), 'none');
-  assert.match(await select.evaluate(el => getComputedStyle(el).backgroundImage), /data:image\/svg/);
-  await page.getByRole('button', { name: 'Advanced settings', exact: true }).click();
-  const checkbox = page.locator('#url-scheme-settings input[value="data"]');
-  await checkbox.waitFor();
-  for (const scheme of ['light', 'dark']) {
-    await page.evaluate(scheme => { document.documentElement.dataset.colorScheme = scheme; }, scheme);
-    const style = await checkbox.evaluate(el => ({ appearance: getComputedStyle(el).appearance, image: getComputedStyle(el).backgroundImage, width: el.getBoundingClientRect().width }));
-    assert.equal(style.appearance, 'none');
-    assert.match(style.image, /data:image\/svg/);
-    assert.equal(style.width, 20);
-    await checkbox.focus();
-    await page.keyboard.press('Space');
-    await page.locator('#url-scheme-settings-status').getByText('Saved', { exact: true }).waitFor();
-    assert.equal(await checkbox.isChecked(), false);
-    assert.equal(await checkbox.evaluate(el => getComputedStyle(el).backgroundImage), 'none');
-    await checkbox.check();
-    await page.locator('#url-scheme-settings-status').getByText('Saved', { exact: true }).waitFor();
-  }
   await select.selectOption('3600');
-  await page.locator('#cache-settings-status').getByText('Saved', { exact: true }).waitFor();
+  await page.locator('#actions-cache-settings-status').getByText('Saved', { exact: true }).waitFor();
   await page.reload();
-  // Restored settings can appear before the asynchronous catalog is ready.
-  await page.locator('#directory[aria-busy="false"] .tool-card').first().waitFor({ state: 'attached' });
   assert.equal(await select.inputValue(), '3600');
   await page.setViewportSize({ width: 390, height: 900 });
   assert.equal(await font(select), '16px');
-  assert.equal(await font(input), '16px');
-  assert.equal(await font(save), '14px');
-  await selectPortalTab(page, 'tools');
-  const search = page.locator('#search');
+  await selectPortalTab(page, 'actions');
+  const search = page.locator('#actions-search');
   await search.fill('Expense');
-  // Rendering may be deferred by a view transition on slower CI runners.
-  await page.waitForFunction(() => document.querySelectorAll('#tools > li').length === 1);
-  assert.equal(await page.locator('#tools > li').count(), 1);
   assert.equal(await search.evaluate(el => getComputedStyle(el).boxShadow), 'none');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 });
@@ -1602,7 +1386,6 @@ test('Calendar free slots show coffee after the time and animate only on interac
 
 test('Skeleton tag sizing and outlined connection buttons work in light and dark modes', async t => {
   const page = await pageFor(t, { reducedMotion: 'reduce' });
-  assert.equal(await page.locator('.tool-tag').first().evaluate(el => getComputedStyle(el).fontSize), '11px');
   await selectPortalTab(page, 'settings');
   await page.locator('#settings-tab-sources').click();
   for (const scheme of ['light', 'dark']) {
@@ -1668,7 +1451,7 @@ test('Type suggestions show service icons, combine OR chips with text, and filte
   await page.locator('#refresh-actions[aria-busy="false"]').waitFor();
   assert.equal(await search.inputValue(), title);
   assert.equal(await page.locator('.action-type-chip').count(), 2);
-  await selectPortalTab(page, 'tools');
+  await selectPortalTab(page, 'actions');
   await selectPortalTab(page, 'actions');
   assert.equal(await search.inputValue(), title);
   await search.fill('');
@@ -1735,11 +1518,11 @@ test('Type search supports Japanese, IME, dismissal, duplicate prevention and co
 test('Search shortcut focuses the visible field without clearing text or type chips', async t => {
   const page = await pageFor(t);
   const shortcut = await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta+k' : 'Control+k');
-  await page.locator('#search').fill('portal');
-  await page.locator('#tab-tools').focus();
+  await page.locator('#actions-search').fill('portal');
+  await page.locator('#tab-actions').focus();
   await page.keyboard.press(shortcut);
-  assert.equal(await page.locator('#search').evaluate(el => el === document.activeElement), true);
-  assert.equal(await page.locator('#search').inputValue(), 'portal');
+  assert.equal(await page.locator('#actions-search').evaluate(el => el === document.activeElement), true);
+  assert.equal(await page.locator('#actions-search').inputValue(), 'portal');
   await selectPortalTab(page, 'actions');
   await page.locator('#actions-search').fill('is:todo');
   await page.getByRole('option', { name: /Slack.*To-do/ }).click();
@@ -1766,45 +1549,6 @@ test('Search shortcut focuses the visible field without clearing text or type ch
 });
 
 
-test('Search fields share focus and placeholder styles with compact keyboard hints', async t => {
-  const page = await pageFor(t, { reducedMotion: 'reduce' });
-  for (const scheme of ['light', 'dark']) {
-    await selectPortalTab(page, 'settings');
-    await page.getByRole('radio', { name: scheme === 'dark' ? 'Dark' : 'Light', exact: true }).focus();
-    await page.keyboard.press('Space');
-    await page.locator(`html[data-color-scheme="${scheme}"]`).waitFor();
-    const snapshots = [];
-    for (const [tab, id] of [['tools', 'search'], ['actions', 'actions-search']]) {
-      await selectPortalTab(page, tab);
-      const input = page.locator('#' + id);
-      await page.waitForFunction(id => !document.getElementById(id).disabled, id);
-      await input.focus();
-      assert.equal(await input.evaluate(el => el === document.activeElement), true);
-      snapshots.push(await input.evaluate(el => {
-        const style = getComputedStyle(el);
-        const placeholder = getComputedStyle(el, '::placeholder');
-        const wrapper = el.closest('.search-box');
-        const focused = getComputedStyle(wrapper);
-        return {
-          outline: style.outlineStyle, shadow: style.boxShadow,
-          placeholder: ['color', 'fontSize', 'fontWeight', 'fontStyle', 'fontFamily', 'opacity'].map(key => placeholder[key]),
-          input: [style.fontSize, style.lineHeight, style.color],
-          wrapper: [focused.boxShadow, focused.paddingTop, focused.paddingBottom, wrapper.getBoundingClientRect().height],
-        };
-      }));
-      const hint = page.locator('#' + id + ' + .search-shortcut');
-      assert.equal(await hint.evaluate(el => el.tagName), 'KBD');
-      assert.equal(await hint.evaluate(el => getComputedStyle(el).borderTopWidth), '1px');
-      await page.screenshot({ path: `/tmp/portal-search-${tab}-${scheme}.png` });
-    }
-    assert.deepEqual(snapshots[0], snapshots[1]);
-    assert.equal(snapshots[0].outline, 'none');
-    assert.equal(snapshots[0].shadow, 'none');
-    assert.notEqual(snapshots[0].wrapper[0], 'none');
-  }
-});
-
-
 test('Calendar header controls fit one row in both languages at sidebar and compact widths', async t => {
   for (const locale of ['en-US', 'ja-JP']) {
     const page = await calendarPage(t, 'overlap', { locale, reducedMotion: 'reduce' });
@@ -1817,26 +1561,25 @@ test('Calendar header controls fit one row in both languages at sidebar and comp
           fits: controls.every(rect => rect.left >= box.left - 1 && rect.right <= box.right + 1),
           separate: controls.every((rect, i) => i === 0 || rect.left >= controls[i - 1].right - 1),
           centered: controls.every(rect => Math.abs(rect.top + rect.height / 2 - box.top - box.height / 2) < 1),
-          equalGaps: Math.abs((controls[1].left - controls[0].right) - (controls[2].left - controls[1].right)) < 1,
           anchored: Math.abs(controls[0].left - box.left) < 1 && Math.abs(controls.at(-1).right - box.right) < 1,
         };
       });
-      assert.deepEqual(layout, { fits: true, separate: true, centered: true, equalGaps: true, anchored: true }, `${locale}, ${width}px`);
+      assert.deepEqual(layout, { fits: true, separate: true, centered: true, anchored: true }, `${locale}, ${width}px`);
     }
     await page.setViewportSize({ width: 900, height: 900 });
     await page.screenshot({ path: `/tmp/portal-calendar-header-${locale}.png` });
-    await page.locator('.calendar-panel-pin').click();
+    await page.locator('#tab-calendar').click();
     await page.locator('#calendar-panel').waitFor({ state: 'hidden' });
   }
 });
 
 
-test('Calendar state and node identity survive pinning, rapid tab switches and resizing', async t => {
+test('Calendar state and node identity survive section toggles, settings and resizing', async t => {
   const page = await calendarPage(t, 'pulse', { reducedMotion: 'reduce' });
   await page.getByRole('radiogroup', { name: 'Schedule display' }).locator('label').filter({ hasText: 'All' }).click();
   await page.evaluate(() => { window.savedCalendarNode = document.querySelector('.calendar-schedule'); });
-  await page.locator('.calendar-panel-pin').click();
-  for (const tab of ['calendar', 'settings', 'calendar', 'tools', 'calendar']) await selectPortalTab(page, tab);
+  await page.locator('#tab-calendar').click();
+  for (const tab of ['calendar', 'settings', 'calendar', 'actions', 'calendar']) await selectPortalTab(page, tab);
   await page.setViewportSize({ width: 390, height: 900 });
   assert.equal(await page.getByRole('radio', { name: 'All', exact: true }).isChecked(), true);
   assert.equal(await page.evaluate(() => window.savedCalendarNode !== null && window.savedCalendarNode === document.querySelector('.calendar-schedule')), true);
@@ -1909,7 +1652,6 @@ test('Calendar filter icons provide localized hover and keyboard hints without l
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator('#calendar-filter-free').getByRole('radio').isChecked(), true);
     assert.equal(await page.locator('.preview-label').textContent(), 'localhost');
-    assert.equal(await page.locator('.calendar-pinned-mark svg').evaluate(el => getComputedStyle(el).width), '14px');
     await page.mouse.move(0, 0); await page.locator('#calendar-filter-free').getByRole('radio').blur();
     await page.screenshot({ path: '/tmp/calendar-icon-controls-' + locale + '.png' });
   }
@@ -1917,7 +1659,7 @@ test('Calendar filter icons provide localized hover and keyboard hints without l
 
 test('Navigation and view icons animate on hover at one cadence, reset on leave and honor reduced motion', async t => {
   const page = await calendarPage(t, 'overlap');
-  const selectors = ['.tag-heading', '#tab-tools', '#tab-actions', '#tab-calendar', '#tab-settings', '#calendar-filter-nearby', '#calendar-filter-free', '#calendar-filter-all', '#view-cards-label', '#view-list-label'];
+  const selectors = ['#tab-actions', '#tab-calendar', '#tab-settings', '#calendar-filter-nearby', '#calendar-filter-free', '#calendar-filter-all'];
   const animations = control => control.locator('.icon-motion-part, .coffee-steam').evaluateAll(parts => parts.flatMap(el => el.getAnimations()).map(animation => animation.effect.getTiming().duration));
   for (const selector of selectors) {
     const control = page.locator(selector);
@@ -1958,35 +1700,12 @@ test('Calendar dots relight in order while the frame stays still; moving view ar
   });
   assert.deepEqual(dotStates, [[0, 0, 0, 0, 0], [1, 1, 0, 0, 0], [1, 1, 1, 1, 1]]);
   assert.equal(await calendar.locator('svg > rect').evaluate(el => el.getAnimations().length), 0);
-  for (const selector of ['#view-cards-label', '#view-list-label']) {
-    const control = page.locator(selector); await control.hover();
-    const positions = await control.locator('.icon-motion-part').evaluate(el => {
-      const animation = el.getAnimations()[0]; animation.pause();
-      return [0, 684, 774, 1620].map(time => {
-        animation.currentTime = time;
-        const matrix = new DOMMatrix(getComputedStyle(el).transform);
-        return [Math.round(matrix.m41), Math.round(matrix.m42)];
-      });
-    });
-    assert.deepEqual(positions, [[0, 0], [24, 0], [0, -24], [0, 0]]);
-  }
 });
 
-test('Calendar and all-day pin icons show state at rest and the next state on hover', async t => {
+test('All-day pin icons show state at rest and the next state on hover', async t => {
   const page = await calendarPage(t, 'overlap', { reducedMotion: 'reduce' });
   await selectPortalTab(page, 'calendar');
-  const panelPin = page.locator('.calendar-panel-pin');
   const slashCount = pin => pin.locator('svg:visible path[d="m2 2 20 20"]').count();
-  for (const pinned of [true, false]) {
-    await page.mouse.move(0, 0); await panelPin.blur();
-    assert.equal(await panelPin.getAttribute('aria-pressed'), String(pinned));
-    assert.equal(await panelPin.locator('svg:visible').count(), 1);
-    assert.equal(await slashCount(panelPin), pinned ? 0 : 1);
-    await panelPin.hover();
-    assert.equal(await slashCount(panelPin), pinned ? 1 : 0);
-    assert.equal(await panelPin.getAttribute('aria-pressed'), String(pinned), 'Hover only previews');
-    await panelPin.click();
-  }
   await page.locator('.calendar-all-day-trigger').hover();
   const allDayPin = page.locator('.calendar-all-day-pin');
   await allDayPin.waitFor();
@@ -1999,15 +1718,15 @@ test('Calendar and all-day pin icons show state at rest and the next state on ho
   assert.equal(await slashCount(allDayPin), 0);
   await allDayPin.hover();
   assert.equal(await slashCount(allDayPin), 1);
-  for (const pin of [panelPin, allDayPin]) {
+  for (const pin of [allDayPin]) {
     assert.deepEqual(await pin.evaluate(el => {
       const box = el.getBoundingClientRect();
       const icon = [...el.querySelectorAll('svg')].find(svg => svg.getBoundingClientRect().width > 0).getBoundingClientRect();
       return [box.width, box.height, icon.width, icon.height];
     }), [24, 24, 14, 14]);
   }
-  await page.mouse.move(0, 0); await page.keyboard.press('Tab'); await panelPin.focus();
-  assert.equal(await slashCount(panelPin), 1, 'Keyboard focus previews unpinning');
+  await page.mouse.move(0, 0); await page.keyboard.press('Tab'); await allDayPin.focus();
+  assert.equal(await slashCount(allDayPin), 1, 'Keyboard focus previews unpinning');
   await allDayPin.click();
   assert.equal(await page.locator('.calendar-all-day').getAttribute('data-expanded'), 'false');
 });
@@ -2066,16 +1785,16 @@ test('Header stays visible while scrolling at desktop and compact widths, with u
     assert.ok(Math.abs(after.y) < 1, 'Header stays at the top');
     assert.equal(after.height, before.height);
     assert.equal(await header.evaluate(el => getComputedStyle(el).backgroundColor), await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor));
-    assert.equal(await page.locator('#tab-tools').evaluate(el => {
+    assert.equal(await page.locator('#portal-back').evaluate(el => {
       const r = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     }), true, 'Scrolled content does not cover navigation');
     await page.locator('#setting-description').evaluate(el => el.scrollIntoView({ block: 'start' }));
     assert.ok((await page.locator('#setting-description').boundingBox()).y >= after.height, 'Scroll targets remain below the header');
     await page.screenshot({ path: '/tmp/portal-sticky-header-' + width + '.png' });
-    await selectPortalTab(page, 'tools');
-    await page.locator('#directory').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#tab-tools').getAttribute('aria-selected'), 'true');
+    await selectPortalTab(page, 'actions');
+    await page.locator('#actions-panel').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#tab-actions').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   }
 });

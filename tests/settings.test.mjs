@@ -14,7 +14,7 @@ test("Initialize display defaults independently of Script Properties and preserv
   context.getPortalUserProperties_();
   assert.equal(userProperties.PORTAL_NAME, 'My Portal');
   assert.equal(userProperties.PORTAL_HEADLINE, '');
-  assert.equal(userProperties.SPREADSHEET_ID, '');
+  assert.equal(userProperties.SPREADSHEET_ID, undefined);
   properties.PORTAL_NAME = 'Changed legacy';
   context.getPortalUserProperties_();
   assert.equal(userProperties.PORTAL_NAME, 'My Portal');

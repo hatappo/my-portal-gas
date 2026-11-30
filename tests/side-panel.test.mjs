@@ -13,16 +13,16 @@ import { GAS_FILES } from '../lib/config.mjs';
 
 const id = 'abcdefghijklmnopabcdefghijklmnop';
 const nonce = 'a'.repeat(32);
-const portalUrl = 'https://script.google.com/macros/u/1/s/test-deployment/exec?authuser=1#links';
+const portalUrl = 'https://script.google.com/macros/u/1/s/test-deployment/exec?authuser=1#inbox-and-tasks';
 
 test('Only deployed GAS URLs and supported account/route parameters can be saved', () => {
   assert.equal(normalizePortalUrl(' ' + portalUrl + ' '), portalUrl);
-  for (const invalid of ['https://example.com', portalUrl.replace('/exec', '/dev'), portalUrl.replace('https:', 'http:'), portalUrl.replace('script.google.com', 'script.google.com.evil.test'), portalUrl.replace('https://', 'https://user:secret@'), portalUrl.replace('authuser=1', 'token=secret'), portalUrl.replace('#links', '#unknown')]) {
+  for (const invalid of ['https://example.com', portalUrl.replace('/exec', '/dev'), portalUrl.replace('https:', 'http:'), portalUrl.replace('script.google.com', 'script.google.com.evil.test'), portalUrl.replace('https://', 'https://user:secret@'), portalUrl.replace('authuser=1', 'token=secret'), portalUrl.replace('#inbox-and-tasks', '#unknown')]) {
     assert.equal(normalizePortalUrl(invalid), null);
   }
   const embedded = new URL(embeddedPortalUrl(portalUrl, nonce));
   assert.equal(embedded.searchParams.get('authuser'), '1');
-  assert.equal(embedded.hash, '#links');
+  assert.equal(embedded.hash, '#inbox-and-tasks');
   assert.equal(embedded.searchParams.get('panelNonce'), nonce);
   assert.equal(embedded.searchParams.get('sidePanel'), '1');
   assert.throws(() => embeddedPortalUrl(portalUrl, 'invalid'));
@@ -71,7 +71,7 @@ test('Normal web requests retain frame protection; embedded requests require an 
   for (const [extensionId, panelNonce] of [['', nonce], [id, 'invalid'], [id, '']]) {
     const denied = gasFixture(extensionId);
     assert.match(denied.context.doGet({ parameter: { sidePanel: '1', panelNonce } }).content, /not configured/);
-    assert.deepEqual(denied.calls, [], 'rejected before reading private catalog');
+    assert.equal(denied.template.portal, undefined, 'rejected before rendering portal content');
     assert.deepEqual(denied.modes, []);
   }
   const embedded = gasFixture(id);
@@ -148,7 +148,7 @@ test('Readiness targets the actual validated parent, including the second allowe
     const messages = [];
     dom.window.postMessage = (data, target) => messages.push({ data: JSON.parse(JSON.stringify(data)), target });
     dom.window.eval(code);
-    assert.deepEqual(messages, parent === id || parent === second ? [{ data: { type: READY_MESSAGE, nonce, capabilities: ['bookmarks-v1'] }, target: origin }] : []);
+    assert.deepEqual(messages, parent === id || parent === second ? [{ data: { type: READY_MESSAGE, nonce, capabilities: [] }, target: origin }] : []);
     dom.window.close();
   }
 });
@@ -178,7 +178,7 @@ test('The connection URL is supplied by GAS, including Workspace deployments and
 test('Connection settings show ordinary URLs and select on click without a clipboard API', async () => {
   const code = await bundleModule(`import '../src/shared/i18n.js'; import { initializeSidePanelSettings } from '../src/browser/side-panel-settings.js'; initializeSidePanelSettings();`);
   const markup = readFileSync('src/Index.html', 'utf8').match(/<div class="side-panel-connection">[\s\S]*?(?=\s*<form id="side-panel-settings-form")/)[0];
-  const validUrl = 'https://script.google.com/a/example.org/macros/s/test/exec?authuser=1#links';
+  const validUrl = 'https://script.google.com/a/example.org/macros/s/test/exec?authuser=1#inbox-and-tasks';
   for (const language of ['en', 'ja']) {
     for (const url of [validUrl, '', validUrl.replace('/exec', '/dev')]) {
       const dom = new JSDOM(`<html lang="${language}"><body>${markup.replace('<?= webAppUrl ?>', url)}</body></html>`, { runScripts: 'outside-only' });
@@ -197,7 +197,7 @@ test('Connection settings show ordinary URLs and select on click without a clipb
         assert.equal(parsed.searchParams.get('sidePanel'), null);
         assert.equal(parsed.searchParams.get('panelNonce'), null);
         assert.equal(parsed.searchParams.get('authuser'), '1');
-        assert.equal(parsed.hash, '#links');
+        assert.equal(parsed.hash, '#inbox-and-tasks');
         assert.equal(input.value, validUrl);
         assert.equal(input.readOnly, true);
         input.focus(); input.click();
@@ -222,30 +222,6 @@ test('Workspace URLs returned by GAS use the same domain validation in either pa
   }
 });
 
-test('Bookmark bridge accepts only its bound parent, nonce and operation and never proxies arbitrary RPCs', async () => {
-  const code = await bundleModule(`import '../src/shared/i18n.js'; import { allowSidePanel, notifySidePanelReady } from '../src/browser/side-panel-bridge.ts'; if (allowSidePanel()) notifySidePanelReady();`);
-  const origin = 'chrome-extension://' + id;
-  const dom = new JSDOM(`<html><head><meta name="portal-extensions" content="${id}"><meta name="portal-panel-nonce" content="${nonce}"></head><body></body></html>`, { runScripts: 'outside-only', url: 'https://abc-script.googleusercontent.com/' });
-  const calls = [], messages = []; let success;
-  try {
-    Object.defineProperty(dom.window.location, 'ancestorOrigins', { value: ['https://script.google.com', origin] });
-    dom.window.postMessage = (data, target) => messages.push({ data: JSON.parse(JSON.stringify(data)), target });
-    const runner = { withSuccessHandler(fn) { success = fn; return this; }, withFailureHandler() { return this; }, previewBookmarkImport(payload) { calls.push(['preview', payload]); }, importBookmarks(payload) { calls.push(['import', payload]); } };
-    dom.window.google = { script: { run: runner } };
-    dom.window.eval(code);
-    const request = { type: 'my-portal:bookmarks-request', nonce, requestId: 'b'.repeat(32), operation: 'preview', payload: { bookmarks: [{ name: 'A', url: 'https://a.test/', tags: [] }] } };
-    const send = (data = request, overrides = {}) => dom.window.dispatchEvent(new dom.window.MessageEvent('message', { data, origin, source: dom.window, ...overrides }));
-    send(request, { origin: 'https://evil.test' }); send(request, { source: {} }); send({ ...request, nonce: 'c'.repeat(32) }); send({ ...request, operation: 'deleteEverything' });
-    assert.equal(calls.length, 0);
-    send(); assert.equal(calls.length, 1);
-    send(); assert.equal(calls.length, 1); assert.equal(messages.at(-1).data.result.error, 'BOOKMARK_BUSY');
-    success({ ok: true, additions: [] });
-    assert.equal(messages.at(-1).target, origin); assert.equal(messages.at(-1).data.requestId, request.requestId);
-    let refreshed = false; dom.window.document.addEventListener('portal:bookmarks-imported', () => { refreshed = true; });
-    send({ ...request, operation: 'import' }); success({ ok: true, added: 1 }); assert.equal(refreshed, true);
-  } finally { dom.window.close(); }
-});
-
 test('External header requests are encoded only for authorized embedded requests', () => {
   const normal = gasFixture(id);
   normal.context.doGet({ parameter: { header: 'external' } });
@@ -262,32 +238,33 @@ test('External navigation negotiates header ownership, validates commands and re
   const dom = new JSDOM('<header class="site-header">Navigation</header>', { runScripts: 'outside-only', url: 'https://abc-script.googleusercontent.com/' });
   try {
     const calls = [], sent = []; let changed;
-    const snapshot = { selected: 'links', pinned: false, language: 'en', tabs: [] };
+    const snapshot = { page: 'home', panels: [], language: 'en' };
     dom.window.postMessage = (data, origin) => sent.push({ data, origin });
     dom.window.eval(code);
     const origin = 'chrome-extension://' + id;
     const bridge = dom.window.install({ origin, nonce, external: true, preview: false }, {
       snapshot: () => snapshot,
       subscribe(fn) { changed = fn; return () => { changed = undefined; }; },
-      select(tab) { if (!['links','inbox-and-tasks','calendar','settings'].includes(tab)) return; calls.push(tab); snapshot.selected = tab; changed(); },
-      calendar: { pin(value) { calls.push(value); snapshot.pinned = value; changed(); } },
+      openSettings() { calls.push('settings'); snapshot.page = 'settings'; changed(); },
+      home() { calls.push('home'); snapshot.page = 'home'; changed(); },
+      toggle(id) { if (id === 'calendar') { calls.push(id); snapshot.panels = [id]; changed(); } },
     });
     const send = (action, props = {}, envelope = {}) => dom.window.dispatchEvent(new dom.window.MessageEvent('message', {
       origin, source: dom.window, data: { type: 'my-portal:navigation-command', nonce, action, ...props }, ...envelope,
     }));
     const header = dom.window.document.querySelector('header');
     assert.equal(header.hidden, false);
-    send('select', { tab: 'settings' }); assert.deepEqual(calls, []);
+    send('settings'); assert.deepEqual(calls, []);
     send('connect', {}, { origin: 'https://evil.test' });
     send('connect', {}, { source: {} });
     send('connect', { nonce: 'b'.repeat(32) });
     assert.equal(header.hidden, false);
     send('connect'); assert.equal(header.hidden, true);
     assert.equal(sent.at(-1).data.state.attached, true);
-    send('select', { tab: 'settings' }); assert.equal(sent.at(-1).data.state.selected, 'settings');
+    send('settings'); assert.equal(sent.at(-1).data.state.page, 'settings');
     send('select', { tab: 'https://evil.test' }); send('pin', { pinned: 'true' }); send('arbitraryRPC');
     assert.deepEqual(calls, ['settings']);
-    send('pin', { pinned: true }); assert.equal(sent.at(-1).data.state.pinned, true);
+    send('home'); send('toggle', { panel: 'calendar' }); assert.deepEqual(sent.at(-1).data.state.panels, ['calendar']);
     send('disconnect'); assert.equal(header.hidden, false);
     assert.equal(sent.at(-1).data.state.attached, false);
     send('connect'); bridge.dispose(); assert.equal(header.hidden, false);
@@ -309,10 +286,10 @@ test('Loopback mock previews expose navigation only and ordinary tabs keep their
       const sent = [];
       Object.defineProperty(dom.window.location, 'ancestorOrigins', { value: ancestors });
       dom.window.postMessage = data => sent.push(data);
-      dom.window.navigation = { snapshot: () => ({ selected: 'links' }), subscribe: () => () => {} };
+      dom.window.navigation = { snapshot: () => ({ selected: 'inbox-and-tasks' }), subscribe: () => () => {} };
       dom.window.eval(code);
       assert.equal(sent.length > 0, expected);
-      if (expected) assert.deepEqual(Array.from(sent.at(-1).capabilities), ['navigation-v1']);
+      if (expected) assert.deepEqual(Array.from(sent.at(-1).capabilities), ['navigation-v3']);
       assert.equal(dom.window.document.querySelector('header').hidden, false);
     } finally { dom.window.close(); }
   }

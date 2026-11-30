@@ -6,7 +6,6 @@
   import AllDayGroup from './AllDayGroup.svelte';
   import Hint from './Hint.svelte';
   import Icon from './Icon.svelte';
-  import PinIcon from './PinIcon.svelte';
   import SettingsGuidance from './SettingsGuidance.svelte';
   import {
     calendarErrorText,
@@ -158,14 +157,6 @@
             })}
           </span>{/if}
       </button>{/snippet}
-  </Hint>
-  <Hint text={t(view.pinned ? 'Unpin calendar' : 'Pin calendar above other tabs')}>
-    {#snippet children(attributes)}<button {...attributes}
-      type="button" class="calendar-panel-pin btn button-quiet button-square btn-sm"
-      aria-label={t(view.pinned ? 'Unpin calendar' : 'Pin calendar above other tabs')}
-      aria-pressed={view.pinned} onclick={() => commands.pin(!view.pinned)}>
-      <PinIcon pinned={view.pinned} />
-    </button>{/snippet}
   </Hint>
 </div>
 {#if view.error}<p class="calendar-notice alert portal-alert-error portal-alert-soft" role="alert">

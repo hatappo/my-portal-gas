@@ -21,25 +21,11 @@ test("Resolve GAS templates and include the mock and Vite module entry", (t) => 
   for (const id of ['calendar-nearby-icon', 'calendar-coffee-icon', 'calendar-expand-icon']) {
     assert.ok(dom.window.document.getElementById(id).content.querySelector('svg'), id + ' is embedded');
   }
-  for (const [tab, icon] of [['tools', 'tool-case'], ['actions', 'list-checks'], ['settings', 'settings']]) {
+  for (const [tab, icon] of [['actions', 'list-checks'], ['settings', 'settings']]) {
     const svg = dom.window.document.querySelector('#tab-' + tab + ' > svg');
     assert.equal(svg.getAttribute('class'), icon + '-icon');
     assert.equal(svg.getAttribute('aria-hidden'), 'true');
     assert.equal(svg.getAttribute('focusable'), 'false');
-  }
-});
-
-test("Simulate success, empty, invalid, configuration, and transport states offline", (t) => {
-  const dom = previewPage(t);
-  for (const scenario of ['', 'empty', 'invalid', 'config', 'error']) {
-    let result;
-    let failed = false;
-    const { run } = runPreviewMock(dom, { search: `?state=${scenario}` });
-    run.withSuccessHandler((value) => { result = value; }).withFailureHandler(() => { failed = true; }).getCatalog();
-    if (scenario === 'error') assert.equal(failed, true);
-    else if (scenario === 'config') assert.equal(result.ok, false);
-    else if (scenario === 'invalid') assert.equal(result.issues.length, 1);
-    else assert.equal(result.tools.length, scenario === 'empty' ? 0 : 6);
   }
 });
 
@@ -52,12 +38,12 @@ test("Restore and save themes without mixing concurrent response handlers", (t) 
     setTimeout(fn) { pending.push(fn); },
   });
   assert.equal(dom.window.document.documentElement.dataset.theme, 'dracula');
-  let catalog;
+  let settings;
   let theme;
-  run.withSuccessHandler((value) => { catalog = value; }).getCatalog();
+  run.withSuccessHandler((value) => { settings = value; }).getGmailSettings();
   run.withSuccessHandler((value) => { theme = value; }).saveTheme('modern');
   pending.forEach((fn) => fn());
-  assert.equal(catalog.tools.length, 6);
+  assert.equal(settings.ok, true);
   assert.equal(theme.theme, 'modern');
   assert.equal(stored, 'modern');
 });
@@ -81,30 +67,6 @@ test("Save, restore, and reset display settings while preserving the theme", (t)
 });
 
 
-test('Preview cache settings persist, cached loads restore, and forced refresh always bypasses them', (t) => {
-  const storage = {};
-  const create = () => runPreviewMock(previewPage(t), { storage });
-  const initial = create();
-  assert.equal(initial.document.querySelector('#catalog-cache-seconds').dataset.savedValue, '21600');
-  let result;
-  const load = (run, force) => { run.withSuccessHandler((value) => { result = value; }).getCatalog(force); return result; };
-  assert.equal(JSON.parse(initial.document.getElementById('initial-catalog').textContent).cache.hit, false);
-  assert.equal(load(initial.run).cache.hit, true);
-  initial.run.withSuccessHandler((value) => { result = value; }).saveCatalogCacheTtl(21600);
-  assert.equal(result.ok, true);
-  assert.equal(initial.document.querySelector('#actions-cache-seconds').dataset.savedValue, '300');
-  initial.run.withSuccessHandler((value) => { result = value; }).saveActionsCacheTtl(900);
-  assert.equal(result.ok, true);
-  const restored = create();
-  assert.equal(restored.document.querySelector('#actions-cache-seconds').dataset.savedValue, '900');
-  assert.equal(restored.document.querySelector('#catalog-cache-seconds').dataset.savedValue, '21600');
-  assert.equal(load(restored.run).cache.hit, true);
-  assert.equal(load(restored.run, true).cache.hit, false);
-  restored.run.withSuccessHandler(() => {}).saveCatalogCacheTtl(0);
-  assert.equal(load(restored.run).cache.hit, false);
-  assert.equal(load(restored.run).cache.hit, false);
-});
-
 test('The preview mock checks input with the server code and replies like the server', (t) => {
   const storage = {};
   const create = (search = '') => {
@@ -115,13 +77,4 @@ test('The preview mock checks input with the server code and replies like the se
   assert.deepEqual(call('saveTheme', 'no-such-theme'), { ok: false });
   assert.deepEqual(call('saveTheme', 'modern'), { ok: true, theme: 'modern' });
   assert.deepEqual(call('saveLanguage', 'fr'), { ok: false });
-  assert.deepEqual(call('saveUnblockedUrlSchemes', ['javascript']), { ok: false });
-  assert.deepEqual(call('saveUnblockedUrlSchemes', ['file', 'data', 'file']), { ok: false });
-  assert.deepEqual(call('saveUnblockedUrlSchemes', ['file', 'data']), { ok: true, schemes: ['data', 'file'] });
-  // An existing source stops creation before anything is made, so the form stays usable.
-  assert.deepEqual(call('saveSpreadsheetSettings', { SPREADSHEET_ID: 'existing-sheet', SHEET_NAME: '' }).ok, true);
-  assert.deepEqual(call('createPortalSpreadsheet'), { ok: false, notCreated: true, error: 'A spreadsheet ID is already configured. No spreadsheet was created.' });
-  // Messages are English keys, translated by the browser as for the server.
-  assert.equal(create('?state=config')('getCatalog').error, 'The first row must contain id, name, and url columns. Also check for duplicate column names.');
-  assert.equal(create('?state=invalid')('getCatalog').issues[0].message, 'Enter a valid URL in url.');
 });

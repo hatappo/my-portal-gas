@@ -1,26 +1,39 @@
 import { createCell } from './view';
 import { mountTabs } from './tabs';
-import { mountPortalNavigation } from './portal-navigation';
+import { mountPortalNavigation, panelIds, loadPanels } from './portal-navigation';
 
 // Portal and settings tabs, kept in sync with the URL hash.
 /** @param {ReturnType<typeof import('./motion.js').createMotion>} motion */
 export function initializeNavigation(motion) {
+  /** @type {Animation | undefined} */
+  let animation;
+  motion.onReduce(() => animation?.cancel());
   /** @param {string} id @returns {HTMLElement} */
   function element(id) {
     const node = document.getElementById(id);
     if (!node) throw new Error('Missing UI element: ' + id);
     return node;
   }
-  /** @type {Animation | undefined} */
-  let panelAnimation;
-  motion.onReduce(() => panelAnimation?.cancel());
 
-  const portalTabs = [
-    { hash: 'links', button: element('tab-tools'), panel: element('directory') },
-    { hash: 'inbox-and-tasks', button: element('tab-actions'), panel: element('actions-panel') },
-    { hash: 'calendar', button: element('tab-calendar'), panel: element('calendar-panel') },
-    { hash: 'settings', button: element('tab-settings'), panel: element('settings-panel') },
-  ];
+  const [panels, setPanels] = createCell(loadPanels());
+  const [settings, setSettings] = createCell(false);
+  const [visible, setVisible] = createCell(false);
+  const calendarPanel = element('calendar-panel');
+  const actionsPanel = element('actions-panel');
+  const settingsPanel = element('settings-panel');
+  function synchronize() {
+    const calendarOpen = !settings() && panels().includes('calendar');
+    const actionsOpen = !settings() && panels().includes('inbox-and-tasks');
+    const entering = settings() && settingsPanel.hidden ? settingsPanel :
+      calendarOpen && calendarPanel.hidden ? calendarPanel : actionsOpen && actionsPanel.hidden ? actionsPanel : null;
+    calendarPanel.hidden = !calendarOpen;
+    calendarPanel.dataset.stacked = String(actionsOpen);
+    actionsPanel.hidden = !actionsOpen;
+    settingsPanel.hidden = !settings();
+    if (entering) { animation?.cancel(); animation = motion.appear(entering); }
+    setVisible(calendarOpen);
+    document.dispatchEvent(new Event('portal:tabchange'));
+  }
   const settingsTabs = ['appearance', 'sources', 'calendar', 'extension'].map((id) => ({
     hash: id, button: element('settings-tab-' + id), panel: element('settings-' + id + '-panel'),
   }));
@@ -28,16 +41,6 @@ export function initializeNavigation(motion) {
   /** @param {number} index */
   function selectSettingsTab(index) {
     setActiveSettingsTab(index);
-  }
-  const [activeTab, setActiveTab] = createCell(0);
-  /** @param {number} index */
-  function selectPortalTab(index) {
-    if (activeTab() === index) return;
-    const entering = portalTabs[index].panel.hidden;
-    panelAnimation?.cancel();
-    setActiveTab(index);
-    if (entering) panelAnimation = motion.appear(portalTabs[index].panel);
-    document.dispatchEvent(new CustomEvent('portal:tabchange', { detail: portalTabs[index].hash }));
   }
   // GAS renders this code in a sandbox iframe. Its bridge controls the public URL;
   // the local preview uses the browser history API instead.
@@ -49,23 +52,27 @@ export function initializeNavigation(motion) {
 
   /** @param {string | undefined} hash */
   function applyRoute(hash) {
-    routeHash = typeof hash === 'string' ? hash.replace(/^#/, '') : '';
+    const next = typeof hash === 'string' ? hash.replace(/^#/, '') : '';
+    if (routeHash === next) return;
+    routeHash = next;
     // Preserve the skip-to-content link without treating it as a tab route.
     if (routeHash === 'main') return;
     const [main, section] = routeHash.split('/');
     if (main === 'settings') {
       const sectionIndex = settingsTabs.findIndex((tab) => tab.hash === section);
       selectSettingsTab(sectionIndex < 0 ? 0 : sectionIndex);
+    } else if (panelIds.some(id => id === main)) {
+      setPanels(panelIds.filter(id => id === main));
     }
-    const index = portalTabs.findIndex((tab) => tab.hash === (main === 'settings' ? main : routeHash));
-    selectPortalTab(index < 0 ? 0 : index);
+    setSettings(main === 'settings');
+    synchronize();
   }
 
-  /** @param {number} index @param {string} [hash] */
-  function navigatePortalTab(index, hash = index === 3 && activeSettingsTab() !== 0 ? 'settings/' + settingsTabs[activeSettingsTab()].hash : portalTabs[index].hash) {
+  /** @param {string} hash */
+  function navigate(hash) {
     navigationRevision++;
-    selectPortalTab(index);
     if (routeHash === hash) return;
+    applyRoute(hash);
     try {
       if (useGasHistory) gasHistory?.push(null, null, hash);
       else window.history.pushState(window.history.state, '', '#' + hash);
@@ -78,36 +85,25 @@ export function initializeNavigation(motion) {
 
   mountTabs(settingsTabs, activeSettingsTab, (index) => {
     selectSettingsTab(index);
-    navigatePortalTab(3, 'settings/' + settingsTabs[index].hash);
+    navigate('settings/' + settingsTabs[index].hash);
   });
-  let savedPin = false;
-  try { savedPin = localStorage.getItem('portal-calendar-pinned') === 'true'; } catch { /* Optional preference. */ }
-  const [pinned, setPinned] = createCell(savedPin);
-  const [visible, setVisible] = createCell(false);
-  mountPortalNavigation(portalTabs, activeTab, navigatePortalTab, pinned);
-  const synchronizePanels = () => {
-    const calendarSelected = portalTabs[activeTab()].hash === 'calendar';
-    portalTabs.forEach((tab, index) => {
-      const calendar = tab.hash === 'calendar';
-      tab.panel.hidden = calendar ? !(calendarSelected || pinned()) : index !== activeTab();
-      tab.panel.setAttribute('role', calendar && !calendarSelected ? 'region' : 'tabpanel');
-      tab.panel.setAttribute('aria-labelledby', tab.button.id);
-      if (calendar) tab.panel.dataset.pinned = String(pinned() && !calendarSelected);
-    });
-    setVisible(calendarSelected || pinned());
-  };
-  activeTab.subscribe(synchronizePanels);
-  pinned.subscribe(synchronizePanels);
-  /** @type {import('./portal-navigation').CalendarPlacement} */
-  const calendar = {
-    visible, pinned,
-    pin(value) {
-      const focusInside = portalTabs[2].panel.contains(document.activeElement);
-      setPinned(value);
-      try { localStorage.setItem('portal-calendar-pinned', String(value)); } catch { /* Optional preference. */ }
-      if (!visible() && focusInside) portalTabs[activeTab()].button.focus({ preventScroll: true });
-    },
-  };
+
+  /** @param {string} id */
+  function toggle(id) {
+    if (settings() || !panelIds.some(panel => panel === id)) return;
+    const next = panelIds.filter(panel => panel === id ? !panels().includes(panel) : panels().includes(panel));
+    if (next.length === 0) return;
+    setPanels(next);
+    try { localStorage.setItem('portal-visible-panels', JSON.stringify(next)); } catch { /* Storage is optional. */ }
+    if (routeHash && routeHash !== 'home') navigate('home');
+    else { navigationRevision++; synchronize(); }
+  }
+  function openSettings() {
+    navigate(activeSettingsTab() ? 'settings/' + settingsTabs[activeSettingsTab()].hash : 'settings');
+  }
+  const home = () => navigate('home');
+  mountPortalNavigation({ panels, settings, toggle, openSettings, home });
+  synchronize();
 
   if (useGasHistory) {
     try {
@@ -127,24 +123,20 @@ export function initializeNavigation(motion) {
     applyRoute(window.location.hash);
   }
 
-  const labels = ['Links', 'Inbox & Tasks', 'Calendar', 'Settings'];
   return {
-    calendar,
+    calendar: { visible }, toggle, openSettings, home,
     snapshot() {
       const language = document.documentElement.lang === 'ja' ? 'ja' : 'en';
-      return { language, selected: portalTabs[activeTab()].hash, pinned: pinned(),
-        tabs: portalTabs.map((tab, i) => ({ id: tab.hash, label: PortalI18n.t(labels[i], language) })) };
-    },
-    /** @param {string} id */
-    select(id) {
-      const index = portalTabs.findIndex(tab => tab.hash === id);
-      if (index >= 0) navigatePortalTab(index);
+      return { language, page: settings() ? 'settings' : 'home', panels: panels() };
     },
     /** @param {() => void} listener */
     subscribe(listener) {
-      const stops = [activeTab.subscribe(listener), pinned.subscribe(listener)];
+      document.addEventListener('portal:tabchange', listener);
       document.addEventListener('portal:languagechange', listener);
-      return () => { stops.forEach(stop => stop()); document.removeEventListener('portal:languagechange', listener); };
+      return () => {
+        document.removeEventListener('portal:tabchange', listener);
+        document.removeEventListener('portal:languagechange', listener);
+      };
     },
   };
 }

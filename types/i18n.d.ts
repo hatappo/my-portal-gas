@@ -5,12 +5,6 @@ declare var PortalI18n: {
   t(key: string, language?: string, values?: Record<string, string | number>): string;
   translate(text: string, language: string): string;
 };
-declare var PortalUrlSchemes: {
-  optional: readonly string[];
-  normalizeUnblocked(value: unknown): string[];
-  schemeOf(url: string): string;
-  isBlocked(url: string, unblocked: readonly string[]): boolean;
-};
 declare var PortalThemes: {
   light: readonly string[];
   dark: readonly string[];
@@ -20,16 +14,10 @@ declare var PortalThemes: {
   label(theme: string): string;
 };
 declare var PortalCacheDurations: {
-  catalog: { defaultSeconds: number; choices: readonly number[] };
   actions: { defaultSeconds: number; choices: readonly number[] };
-  normalize(kind: 'catalog' | 'actions', value: unknown): number;
-  isChoice(kind: 'catalog' | 'actions', value: unknown): boolean;
-  label(kind: 'catalog' | 'actions', seconds: number): string;
-};
-declare var PortalCatalogRules: {
-  isValidLinkUrl(value: unknown): boolean;
-  isValidIcon(value: unknown): boolean;
-  isIconUrl(icon: string): boolean;
+  normalize(kind: 'actions', value: unknown): number;
+  isChoice(kind: 'actions', value: unknown): boolean;
+  label(kind: 'actions', seconds: number): string;
 };
 
 declare var PortalSlackSettings: { readonly limit: number };

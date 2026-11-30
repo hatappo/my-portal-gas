@@ -5,8 +5,7 @@ import { initializeSearchShortcuts } from '../src/browser/search-shortcuts.js';
 
 for (const platform of ['MacIntel', 'Linux x86_64']) {
   test(`Search shortcut preserves queries and respects hidden/disabled panels on ${platform}`, () => {
-    const dom = new JSDOM(`<section id="links"><div><input id="search" value="draft"><kbd data-search-shortcut></kbd></div></section>
-      <section id="actions" hidden><div><input id="actions-search" value="query"><kbd data-search-shortcut></kbd></div></section>
+    const dom = new JSDOM(`<section id="actions"><div><input id="actions-search" value="query"><kbd data-search-shortcut></kbd></div></section>
       <input id="settings">`);
     const { document: root, KeyboardEvent } = dom.window;
     const mac = platform === 'MacIntel';
@@ -17,14 +16,13 @@ for (const platform of ['MacIntel', 'Linux x86_64']) {
       return event.defaultPrevented;
     };
     assert.equal(root.querySelector('kbd').textContent, mac ? '⌘K' : 'Ctrl K');
-    assert.equal(root.getElementById('search').getAttribute('aria-keyshortcuts'), mac ? 'Meta+K' : 'Control+K');
+    assert.equal(root.getElementById('actions-search').getAttribute('aria-keyshortcuts'), mac ? 'Meta+K' : 'Control+K');
     assert.equal(press(), true);
-    assert.equal(root.activeElement.id, 'search');
-    assert.equal(root.activeElement.value, 'draft');
+    assert.equal(root.activeElement.id, 'actions-search');
+    assert.equal(root.activeElement.value, 'query');
     for (const extra of [{ isComposing: true }, { altKey: true }, { shiftKey: true }, { repeat: true }, { metaKey: !mac, ctrlKey: mac }]) {
       assert.equal(press(extra), false);
     }
-    root.getElementById('links').hidden = true;
     root.getElementById('actions').hidden = false;
     assert.equal(press(), true);
     assert.equal(root.activeElement.id, 'actions-search');

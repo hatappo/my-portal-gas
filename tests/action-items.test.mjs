@@ -6,7 +6,7 @@ const client = await bundleBrowser({ connectGitHub: false });
 const item = { service: 'github', serviceLabel: 'GitHub', id: 'acme/portal#1', title: 'Review changes', url: 'https://github.com/acme/portal/pull/1', context: 'acme/portal #1', updatedAt: '2026-11-04T12:00:00Z', reasons: ['Direct review'] };
 const result = (items = [item], fetchedAt = 1700000000000) => ({ items, notices: [], fetchedAt });
 function fixture(t, setup = () => {}) {
-  const app = browser(setup, client); t.after(() => app.dom.window.close());
+  const app = browser(window => { window.location.hash = 'calendar'; setup(window); }, client); t.after(() => app.dom.window.close());
   const calls = [];
   const source = (id, serviceLabel = 'GitHub') => ({ id, label: id + '@octocat', serviceLabel, load(force, done) { calls.push({ id, force, done }); } });
   const api = app.dom.window.testPortal.actions;
@@ -159,21 +159,17 @@ test('Tasks show short reason badges and retain service icons without type-filte
   assert.equal(app.document.getElementById('action-filters'), null);
 });
 
-test('Tools and Actions share count and retrieval copy in both languages while keeping source details in tooltips', t => {
+test('Actions localizes retrieval details in both languages while keeping source details in tooltips', t => {
   const app = fixture(t);
   const fetchedAt = 1700000000000;
-  app.requests[0].success({ ok: true, tools: [{ id: 'one', name: 'One', url: 'https://example.com', description: '', tags: [] }], issues: [], cache: { hit: true, fetchedAt } });
   app.api.setSources('github', [app.source('a')]); app.start();
   app.calls[0].done({ ...result([item], fetchedAt), cached: true });
   for (const language of ['ja', 'en']) {
     app.document.documentElement.lang = language;
     app.document.dispatchEvent(new app.dom.window.Event('portal:languagechange'));
-    assert.equal(app.document.getElementById('count').textContent, app.document.getElementById('actions-count').textContent);
-    assert.equal(app.document.getElementById('catalog-freshness').textContent, app.document.getElementById('actions-freshness').textContent);
-    assert.equal(app.document.getElementById('catalog-freshness').title, app.document.getElementById('actions-freshness').title);
-    assert.doesNotMatch(app.document.getElementById('catalog-freshness').textContent, /Cached|キャッシュ/);
-    assert.match(app.document.getElementById('catalog-freshness').title, /Cached|キャッシュ/);
-    for (const kind of ['catalog', 'actions']) assert.ok(app.document.getElementById('refresh-' + kind).getAttribute('aria-describedby').includes(kind + '-freshness'));
+    assert.doesNotMatch(app.document.getElementById('actions-freshness').textContent, /Cached|キャッシュ/);
+    assert.match(app.document.getElementById('actions-freshness').title, /Cached|キャッシュ/);
+    for (const kind of ['actions']) assert.ok(app.document.getElementById('refresh-' + kind).getAttribute('aria-describedby').includes(kind + '-freshness'));
   }
 });
 
@@ -190,7 +186,7 @@ test('Action search matches loaded titles and context and survives refresh', t =
   assert.equal(app.rows().length, 1, 'Slack message excerpt is searchable');
   assert.equal(app.calls.length, 1, 'Typing and filtering do not send requests');
   assert.ok(app.document.querySelector('.action-more-results'), 'Search keeps the additional-results notice visible');
-  app.document.getElementById('tab-tools').click(); app.start();
+  app.document.getElementById('tab-actions').click(); app.start();
   app.document.documentElement.lang = 'en';
   app.document.dispatchEvent(new app.dom.window.Event('portal:languagechange'));
   assert.equal(search.value, '資料');

@@ -26,10 +26,6 @@ test(`The packaged inline client survives document.write and initializes localiz
   await page.goto('https://portal.test/');
   await page.evaluate(html => { document.open(); document.write(html); document.close(); }, html);
   assert.deepEqual(errors, [], 'The generated scripts must initialize without errors');
-  await page.waitForSelector('#directory[aria-busy="false"] .tool-card');
-  await page.locator('#search').fill('Workplace guide');
-  await page.locator('#tools a[href="https://example.com/#demo-guide"]').waitFor();
-  await page.locator('#tab-actions').click();
   await page.locator('#actions-search').waitFor();
   await page.locator('#tab-settings').click();
   await page.locator('#setting-name').waitFor();

@@ -72,7 +72,6 @@ function clearSlackCache_(connection) {
   try {
     const cache = CacheService.getUserCache();
     cache.remove(slackCacheKey_(connection, PortalSlackSettings.limit));
-    cache.remove(slackBookmarksCacheKey_(connection));
   } catch { /* Cache is optional. */ }
 }
 /** @param {unknown} input */
@@ -127,8 +126,6 @@ function slackItem_(value, connection) {
     context: connection.workspace + ' · ' + (typeof value.channel.name === 'string' ? value.channel.name.slice(0, 80) : channel),
     postedAt: new Date(Number(value.ts) * 1000).toISOString() };
 }
-/** Retired settings RPC: old clients cannot change the fixed candidate budget. */
-function saveSlackBookmarkLimit() { return { ok: false }; }
 
 /** Resolve only the exact message. Search results do not include personal To-do state.
  * @param {SlackConnection} connection @param {SlackItem} item @param {string} threadTs
@@ -268,66 +265,3 @@ function getSlackActionItems(id, forceRefresh = false) {
     });
   } catch (error) { return { ok: false, error: slackErrorCode_(error) }; }
 }
-
-/** Saved messages are reference links, independent of the To-do candidate window and cache.
- * @param {unknown} id @param {boolean} [forceRefresh]
- */
-function getSlackBookmarks(id, forceRefresh = false) {
-  try {
-    if (typeof id !== 'string') throw new Error('INVALID_CONNECTION');
-    const connection = slackConnections_().find((item) => item.id === id);
-    if (!connection) throw new Error('INVALID_CONNECTION');
-    const ttl = normalizeCatalogCacheTtl_(PropertiesService.getUserProperties().getProperty('CATALOG_CACHE_SECONDS'));
-    const key = slackBookmarksCacheKey_(connection);
-    if (forceRefresh === true || ttl === 0) {
-      try { CacheService.getUserCache().remove(key); } catch { /* Optional cache. */ }
-    } else {
-      try {
-        const cached = JSON.parse(CacheService.getUserCache().get(key) || 'null');
-        if (cached?.connectionId === id && cached.revision === connection.revision && Array.isArray(cached.result?.items) && Date.now() - cached.fetchedAt >= 0 && Date.now() - cached.fetchedAt < ttl * 1000) return { ok: true, ...cached.result, fetchedAt: cached.fetchedAt, cached: true };
-      } catch { /* Fall through to live retrieval. */ }
-    }
-    /** @type {SlackItem[]} */
-    const items = [];
-    const seen = new Set();
-    let cursor = '*', hasMore = false, partial = false, error = '', scanned = 0, total = -1;
-    try {
-      for (let page = 1; page <= 2; page++) {
-        const data = slackRequest_(connection.token, 'search.messages', '?query=is%3Asaved&count=100&sort=timestamp&sort_dir=desc&' + (cursor ? 'cursor=' + encodeURIComponent(cursor) : 'page=' + page));
-        const messages = data.messages;
-        if (!messages || !Array.isArray(messages.matches) || messages.matches.length > 100 || !Number.isSafeInteger(messages.total) || messages.total < 0) throw new Error('REQUEST_FAILED');
-        if (total >= 0 && total !== messages.total) partial = true;
-        total = messages.total;
-        for (const raw of messages.matches) {
-          scanned++;
-          const item = slackItem_(raw, connection);
-          if (!item || seen.has(item.id)) { partial = true; continue; }
-          seen.add(item.id); items.push(item);
-        }
-        const next = messages.pagination?.next_cursor ?? messages.paging?.next_cursor ?? data.response_metadata?.next_cursor;
-        if (next !== undefined && (typeof next !== 'string' || next.length > 4096)) throw new Error('REQUEST_FAILED');
-        hasMore = next !== undefined ? Boolean(next) : scanned < total;
-        if (!hasMore || page === 2) {
-          partial = partial || scanned < Math.min(200, total);
-          hasMore = hasMore || scanned < total;
-          break;
-        }
-        cursor = next || '';
-      }
-    } catch (cause) { error = slackErrorCode_(cause); partial = true; }
-    const result = { workspace: connection.workspace, url: connection.url, items, hasMore, partial, error };
-    const fetchedAt = Date.now();
-    return withSlackLock_(() => {
-      if (slackConnections_().find((item) => item.id === id)?.revision !== connection.revision) throw new Error('CONNECTION_CHANGED');
-      if (ttl > 0 && !partial && !error) {
-        try {
-          const serialized = JSON.stringify({ connectionId: id, revision: connection.revision, result, fetchedAt });
-          if (Utilities.newBlob(serialized).getBytes().length < 95000) CacheService.getUserCache().put(key, serialized, ttl);
-        } catch { /* Large results are served without caching. */ }
-      }
-      return { ok: true, ...result, fetchedAt, cached: false };
-    });
-  } catch (error) { return { ok: false, error: slackErrorCode_(error) }; }
-}
-/** @param {SlackConnection} connection */
-function slackBookmarksCacheKey_(connection) { return 'slack-bookmarks-v1:' + connection.id + ':' + connection.revision; }

@@ -58,9 +58,6 @@ test("Open GAS and spreadsheet links in new tabs and hide unconfigured spreadshe
     assert.equal(document.querySelector('header .project-link'), null);
     const gas = document.querySelector('footer .project-link');
     assert.match(gas.textContent, /^GAS /);
-    const sheet = document.querySelector('footer .spreadsheet-link');
-    if (!spreadsheetId) assert.equal(sheet, null);
-    else assert.equal(sheet.href, 'https://docs.google.com/spreadsheets/d/test-sheet/edit');
     for (const link of document.querySelectorAll('footer a')) {
       assert.equal(link.target, '_blank');
       assert.equal(link.rel, 'noopener noreferrer');

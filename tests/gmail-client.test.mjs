@@ -10,13 +10,12 @@ function fixture(t) {
   return { ...app, get: id => app.document.getElementById(id), click: id => app.document.getElementById(id).click() };
 }
 async function initialize(app, enabled = true) {
-  app.click('tab-actions');
   app.githubRequests[0].success({ ok: true, connections: [] });
   app.slackRequests[0].success({ ok: true, connections: [] });
   app.gmailRequests[0].success({ ok: true, settings: { enabled, limit: 20 } }); await flush();
 }
-test('Gmail loads lazily into Inbox, keeps mail out of Tasks, and shares forced refresh', async t => {
-  const app = fixture(t); assert.equal(app.gmailRequests.length, 0);
+test('Gmail loads into Inbox, keeps mail out of Tasks, and shares forced refresh', async t => {
+  const app = fixture(t); assert.equal(app.gmailRequests.length, 1);
   await initialize(app);
   assert.equal(app.gmailRequests[1].kind, 'actions');
   app.gmailRequests[1].success(response());
@@ -54,7 +53,7 @@ test('Disabling Gmail removes its rows and discards in-flight results; settings 
   form.dispatchEvent(new app.dom.window.Event('submit', { cancelable: true, bubbles: true }));
   assert.deepEqual(plain(app.gmailRequests.at(-1).input), { enabled: false, limit: 20 });
   app.gmailRequests.at(-1).success({ ok: true, settings: { enabled: false, limit: 20 } }); await flush();
-  pending.success(response()); app.click('tab-actions');
+  pending.success(response()); app.click('portal-back');
   assert.equal(app.get('inbox-services').querySelector('.inbox-card'), null);
   app.click('tab-settings'); app.click('gmail-enabled');
   form.dispatchEvent(new app.dom.window.Event('submit', { cancelable: true, bubbles: true }));
@@ -63,7 +62,7 @@ test('Disabling Gmail removes its rows and discards in-flight results; settings 
   assert.match(app.get('gmail-settings-host').querySelector('[role="alert"]').textContent, /保存結果を確認|保存.*確認/);
 });
 test('Gmail failures leave other services visible and initialization can be retried from Settings', async t => {
-  const app = fixture(t); app.click('tab-actions');
+  const app = fixture(t);
   app.githubRequests[0].success({ ok: true, connections: [] });
   app.slackRequests[0].success({ ok: true, connections: [] });
   app.gmailRequests[0].failure(); await flush();
@@ -71,7 +70,7 @@ test('Gmail failures leave other services visible and initialization can be retr
   app.click('tab-settings'); app.click('settings-tab-sources');
   app.gmailRequests.at(-1).success({ ok: true, settings: { enabled: true, limit: 20 } }); await flush();
   app.dom.window.testPortal.actions.setSources('other', [{ id: 'x', label: 'Other', serviceLabel: 'Other', load(_force, done) { done({ items: [{ service: 'other', serviceLabel: 'Other', id: 'x', title: 'Other task', url: 'https://example.com', context: '', updatedAt: item.receivedAt, reasons: ['Task'] }], notices: [] }); } }]);
-  app.click('tab-actions');
+  app.click('portal-back');
   app.gmailRequests.at(-1).success({ ok: false, error: 'AUTHORIZATION_REQUIRED' });
   assert.match(app.get('action-items').textContent, /Other task/);
   assert.match(app.get('actions-status').textContent, /authorizePortal/);

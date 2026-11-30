@@ -30,23 +30,8 @@ export async function bundleBrowser({ connectGitHub = true, connectSlack = false
 }
 const browserClient = await bundleBrowser();
 
-export const entry = (overrides = {}) => ({
-  id: 'address', name: 'アドレス生成', url: 'https://example.com/tool',
-  description: 'メール用の文字列を生成', tags: ['業務'],
-  ...overrides,
-});
-
-export function sheetRows(entries) {
-  const headers = ['id', 'name', 'url', 'description', 'tags'];
-  return [headers, ...entries.map((entry) => [
-    entry.id, entry.name, entry.url, entry.description || '', (entry.tags || []).join(','),
-  ])];
-}
-
-export function server({ values = sheetRows([entry()]), sheetProperties = [{ title: 'ツール一覧', index: 0 }],
-  properties = {}, userProperties = { SPREADSHEET_ID: 'test-spreadsheet-id', SHEET_NAME: 'ツール一覧' }, ...overrides } = {}) {
+export function server({ properties = {}, userProperties = {}, ...overrides } = {}) {
   const logs = [];
-  const calls = [];
   const context = vm.createContext({
     console: { error: (...args) => logs.push(args), info: (...args) => logs.push(args) },
     PropertiesService: {
@@ -54,14 +39,6 @@ export function server({ values = sheetRows([entry()]), sheetProperties = [{ tit
       getUserProperties: () => ({ getProperties: () => ({ ...userProperties }), setProperties: (values) => Object.assign(userProperties, values), getProperty: (key) => userProperties[key] ?? null, setProperty: (key, value) => { userProperties[key] = value; }, deleteProperty: (key) => { delete userProperties[key]; } }),
     },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }), getUserLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    Sheets: { Spreadsheets: {
-      get: (...args) => { calls.push(['get', ...args]); return { sheets: sheetProperties.map((properties) => ({ properties })) }; },
-      Values: { get: (...args) => {
-        calls.push(['values', ...args]);
-        if (!sheetProperties.some((sheet) => sheet.title === args[1].slice(1, -1).replaceAll("''", "'"))) throw new Error('Unable to parse range');
-        return { values };
-      } },
-    } },
     Utilities: {
       getUuid: randomUUID,
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
@@ -73,7 +50,7 @@ export function server({ values = sheetRows([entry()]), sheetProperties = [{ tit
   });
   for (const file of sharedSources) vm.runInContext(readFileSync(file, 'utf8'), context);
   for (const file of serverSources) vm.runInContext(readFileSync(file, 'utf8'), context);
-  return { context, logs, calls };
+  return { context, logs };
 }
 
 export const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -93,19 +70,14 @@ export function browser(setupWindow = () => {}, client = browserClient, source =
     unobserve() {}
     disconnect() {}
   };
-  const requests = [];
   const languageRequests = [];
   const themeRequests = [];
   const cacheSettingsRequests = [];
   const settingsRequests = [];
-  const sourceSettingsRequests = [];
-  const creationRequests = [];
   const githubRequests = [];
   const slackRequests = [];
-  const slackBookmarkRequests = [];
   const calendarRequests = [];
   const gmailRequests = [];
-  const urlSchemeRequests = [];
   const runner = {
     getGmailSettings() { gmailRequests.push({ kind: 'settings', success: this.success, failure: this.failure }); },
     saveGmailSettings(input) { gmailRequests.push({ kind: 'save', input, success: this.success, failure: this.failure }); },
@@ -114,8 +86,6 @@ export function browser(setupWindow = () => {}, client = browserClient, source =
     saveCalendarSettings(input, names) { calendarRequests.push({kind: 'save', input, names, success: this.success, failure: this.failure}); },
     getCalendarChoices() { calendarRequests.push({kind: 'choices', success: this.success, failure: this.failure}); },
     getCalendarEvents(force, timeZone) { calendarRequests.push({kind: 'events', force, timeZone, success: this.success, failure: this.failure}); },
-    saveSlackBookmarkLimit(limit) { slackRequests.push({ kind: 'limit', limit, success: this.success, failure: this.failure }); },
-    getSlackBookmarks(id, force) { slackBookmarkRequests.push({ id, force, success: this.success, failure: this.failure }); },
     getSlackConnections() { slackRequests.push({ kind: 'connections', success: this.success, failure: this.failure }); },
     saveSlackConnection(input) { slackRequests.push({ kind: 'save', input, success: this.success, failure: this.failure }); },
     disconnectSlack(id) { slackRequests.push({ kind: 'disconnect', id, success: this.success, failure: this.failure }); },
@@ -126,12 +96,7 @@ export function browser(setupWindow = () => {}, client = browserClient, source =
     getGitHubActionItems(id, force) { githubRequests.push({ kind: 'actions', id, force, success: this.success, failure: this.failure }); },
     withSuccessHandler(handler) { this.success = handler; return this; },
     withFailureHandler(handler) { this.failure = handler; return this; },
-    getCatalog(forceRefresh) { requests.push({ forceRefresh, success: this.success, failure: this.failure }); },
     saveActionsCacheTtl(seconds) { cacheSettingsRequests.push({ kind: 'actions', seconds, success: this.success, failure: this.failure }); },
-    saveUnblockedUrlSchemes(schemes) { urlSchemeRequests.push({ schemes, success: this.success, failure: this.failure }); },
-    saveCatalogCacheTtl(seconds) { cacheSettingsRequests.push({ seconds, success: this.success, failure: this.failure }); },
-    createPortalSpreadsheet(browserLanguage) { creationRequests.push({ browserLanguage, success: this.success, failure: this.failure }); },
-    saveSpreadsheetSettings(settings) { sourceSettingsRequests.push({ settings, success: this.success, failure: this.failure }); },
     savePortalSettings(settings, browserLanguage) { settingsRequests.push({ settings, browserLanguage, success: this.success, failure: this.failure }); },
     saveLanguage(language) { languageRequests.push({ language, success: this.success, failure: this.failure }); },
     saveTheme(theme) { themeRequests.push({ theme, success: this.success, failure: this.failure }); },
@@ -150,17 +115,9 @@ export function browser(setupWindow = () => {}, client = browserClient, source =
       return result;
     };
   }
-  return { dom, document: dom.window.document, requests, themeRequests, settingsRequests, languageRequests, cacheSettingsRequests, sourceSettingsRequests, creationRequests, githubRequests, slackRequests, slackBookmarkRequests, calendarRequests, gmailRequests, urlSchemeRequests };
+  return { dom, document: dom.window.document, themeRequests, settingsRequests, languageRequests, cacheSettingsRequests, githubRequests, slackRequests, calendarRequests, gmailRequests };
 }
 
-export const catalog = {
-  ok: true,
-  tools: [
-    { id: 'address', name: 'アドレス生成', url: 'https://example.com/address', description: 'メールの文字列を生成', tags: ['業務'] },
-    { id: 'guide', name: 'Guide', url: 'https://example.com/guide', description: '社内の手引き', tags: ['資料'] },
-  ],
-  issues: [],
-};
 
 /** A rendered local preview page, closed when the test ends. */
 export function previewPage(t) {

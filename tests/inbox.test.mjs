@@ -4,7 +4,7 @@ import { browser, bundleBrowser } from './helpers.mjs';
 const client = await bundleBrowser({ connectGitHub: false });
 const message = (id, service = 'slack') => ({ id, service, serviceLabel: service, title: 'Message ' + id, url: 'https://example.com/' + id, context: 'Sender', updatedAt: '2026-11-09T10:00:00Z', reasons: [] });
 function fixture(t) {
-  const app = browser(() => {}, client); t.after(() => app.dom.window.close());
+  const app = browser(window => { window.location.hash = 'calendar'; }, client); t.after(() => app.dom.window.close());
   const calls = [];
   const source = (id, inboxService) => ({ id, inboxService, label: id, serviceLabel: inboxService || 'GitHub', load(force, done) { calls.push({ id, force, done }); } });
   const api = app.dom.window.testPortal.actions;

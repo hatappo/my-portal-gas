@@ -182,7 +182,6 @@ test('Slack caps candidates at 200 across two pages and ignores old limit proper
 
 test('Slack no longer initializes a limit property and rejects retired settings RPC calls', () => {
   const app = fixture({ KEEP: 'value' });
-  for (const limit of [10, 20, 50, 100, 200]) assert.deepEqual(plain(app.context.saveSlackBookmarkLimit(limit)), { ok: false });
   assert.deepEqual(app.userProperties, { KEEP: 'value' });
   app.context.getPortalUserProperties_();
   assert.equal(app.userProperties.SLACK_BOOKMARK_LIMIT, undefined);
