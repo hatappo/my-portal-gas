@@ -523,6 +523,22 @@ test('Calendar hover waits 150ms, cancels brief passes, and keeps keyboard expan
 });
 
 
+test('The default preview starts with a 15-minute reminder and keeps its appointment through refreshes', async t => {
+  const page = await pageFor(t, { timezoneId: 'Asia/Tokyo', reducedMotion: 'reduce' });
+  await page.clock.setFixedTime(new Date('2026-11-07T03:00:00Z'));
+  await page.goto(base);
+  const badge = page.locator('#calendar-panel .is-approaching .calendar-next-badge');
+  await badge.getByText('Next in 15′', { exact: true }).waitFor();
+  await page.clock.setFixedTime(new Date('2026-11-07T03:06:00Z'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  const refresh = page.locator('#calendar-panel .refresh-catalog[aria-busy="false"]');
+  await refresh.waitFor();
+  assert.equal(await badge.textContent(), 'Next in 9′');
+  await refresh.click();
+  await refresh.waitFor();
+  assert.equal(await badge.textContent(), 'Next in 9′');
+});
+
 test('Calendar countdown changes at remaining-minute boundaries using the existing clock', async t => {
   const page = await pageFor(t, { timezoneId: 'Asia/Tokyo', reducedMotion: 'reduce' });
   await page.clock.install({ time: new Date('2026-11-07T03:00:00Z') });
