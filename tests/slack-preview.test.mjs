@@ -46,7 +46,6 @@ test('Slack preview uses a fixed 200-item limit without a setting or stored pref
   assert.equal(response.items.length, 200);
   assert.equal(response.hasMore, true);
   assert.equal(document.querySelector('#slack-bookmark-limit'), null);
-  assert.equal(call('saveSlackBookmarkLimit', 20).ok, false);
   assert.equal(call('getSlackActionItems', id).items.length, 200);
   assert.equal(storage['portal-preview-slack-limit'], '10');
 });

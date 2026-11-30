@@ -2,14 +2,8 @@
 :root { --portal-icon-cycle: 1.8s; }
 svg[data-animated-icon] { overflow: hidden; }
 .icon-motion-part { transform-box: view-box; transform-origin: center; }
-svg[data-animated-icon="tag"] { overflow: visible; }
-.icon-tag-swing { --icon-animation: portal-icon-tag-swing; transform-origin: 7.5px 7.5px; }
 .icon-drop { --icon-animation: portal-icon-drop; }
 .icon-drop-later { --icon-delay: .12s; }
-.icon-scatter { --icon-animation: portal-icon-scatter; }
-.icon-scatter-left { --icon-exit-x: -24px; --icon-exit-angle: -18deg; }
-.icon-scatter-right { --icon-exit-x: 24px; --icon-exit-angle: 18deg; }
-.icon-right-drop { --icon-animation: portal-icon-right-drop; }
 .icon-slide { --icon-animation: portal-icon-slide; }
 .icon-sun-rays { --icon-animation: portal-icon-sun-rays; }
 .icon-moon-rock { --icon-animation: portal-icon-moon-rock; }
@@ -26,31 +20,11 @@ svg[data-animated-icon="tag"] { overflow: visible; }
 .icon-dot-4 { --icon-animation: portal-icon-dot-4; }
 .icon-dot-5 { --icon-animation: portal-icon-dot-5; }
 
-/* The tag hangs from its punched hole, with a gently settling swing. */
-@keyframes portal-icon-tag-swing {
-  0%, 8%, 92%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(-16deg); }
-  45% { transform: rotate(11deg); }
-  62% { transform: rotate(-6deg); }
-  78% { transform: rotate(3deg); }
-}
 @keyframes portal-icon-drop {
   0%, 12%, 78%, 100% { transform: translateY(0); opacity: 1; }
   28% { transform: translateY(0); opacity: 0; }
   29%, 35% { transform: translateY(-20px); opacity: 0; }
   66% { transform: translateY(0); opacity: 1; }
-}
-@keyframes portal-icon-scatter {
-  0%, 12%, 78%, 100% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
-  38% { transform: translate(var(--icon-exit-x), -4px) rotate(var(--icon-exit-angle)); opacity: 0; }
-  39%, 43% { transform: translate(0, -20px) rotate(0deg); opacity: 0; }
-  74% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
-}
-@keyframes portal-icon-right-drop {
-  0%, 12%, 78%, 100% { transform: translate(0, 0); opacity: 1; }
-  38% { transform: translate(24px, 0); opacity: 0; }
-  39%, 43% { transform: translate(0, -24px); opacity: 0; }
-  74% { transform: translate(0, 0); opacity: 1; }
 }
 @keyframes portal-icon-slide {
   0%, 12%, 82%, 100% { transform: translateX(0); }
@@ -86,11 +60,11 @@ svg[data-animated-icon="tag"] { overflow: visible; }
 @keyframes portal-icon-dot-5 { 0%, 60% { opacity: 0; } 68%, 100% { opacity: 1; } }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(.header-tab:focus-visible, .view-switch [data-part="item"][data-focus-visible], .theme-mode-switch [data-part="item"][data-focus-visible], .calendar-display-filters [data-part="item"][data-focus-visible]) .icon-motion-part {
+  :is(.header-tab:focus-visible, .theme-mode-switch [data-part="item"][data-focus-visible], .calendar-display-filters [data-part="item"][data-focus-visible]) .icon-motion-part {
     animation: var(--icon-animation) var(--portal-icon-cycle) ease-in-out var(--icon-delay, 0s) infinite;
   }
   @media (hover: hover) {
-    :is(.tag-heading:hover, .header-tab:hover, .view-switch [data-part="item"]:hover, .theme-mode-switch [data-part="item"]:hover, .calendar-display-filters [data-part="item"]:hover) .icon-motion-part {
+    :is(.header-tab:hover, .theme-mode-switch [data-part="item"]:hover, .calendar-display-filters [data-part="item"]:hover) .icon-motion-part {
       animation: var(--icon-animation) var(--portal-icon-cycle) ease-in-out var(--icon-delay, 0s) infinite;
     }
   }

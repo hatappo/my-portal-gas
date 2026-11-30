@@ -57,7 +57,7 @@ function getPortalPropertyDefaults_(language = 'en') {
   return {
     PORTAL_NAME: 'My Portal',
     PORTAL_HEADLINE: PortalI18n.t("One place to start your workday.", language),
-    PORTAL_DESCRIPTION: PortalI18n.t("Keep your work tools, service links, and daily to-dos in one place.", language),
+    PORTAL_DESCRIPTION: PortalI18n.t("Your inbox, tasks, and schedule for today.", language),
     PORTAL_ICON: 'P',
   };
 }
@@ -75,9 +75,9 @@ function initializeUserProperties_() {
   const current = store.getProperties();
   const defaults = {
     ...getPortalPropertyDefaults_(),
-    PORTAL_THEME: 'auto', PORTAL_LANGUAGE: 'auto', CATALOG_CACHE_SECONDS: String(PortalCacheDurations.catalog.defaultSeconds), ACTIONS_CACHE_SECONDS: String(PortalCacheDurations.actions.defaultSeconds),
+    PORTAL_THEME: 'auto', PORTAL_LANGUAGE: 'auto', ACTIONS_CACHE_SECONDS: String(PortalCacheDurations.actions.defaultSeconds),
     CALENDAR_SETTINGS: JSON.stringify(PortalCalendar.defaults()),
-    SPREADSHEET_ID: '', SHEET_NAME: '', UNBLOCKED_URL_SCHEMES: '', SIDE_PANEL_EXTENSION_IDS: '',
+    SIDE_PANEL_EXTENSION_IDS: '',
   };
   const missing = Object.fromEntries(Object.entries(defaults).filter(([key]) => !Object.prototype.hasOwnProperty.call(current, key)));
   if (Object.keys(missing).length) store.setProperties(missing, false);
@@ -126,24 +126,7 @@ function savePortalSettings(input, browserLanguage) {
   }
 }
 
-/** @param {unknown} value */
-function normalizeCatalogCacheTtl_(value) {
-  return PortalCacheDurations.normalize('catalog', value);
-}
-
-/** Persist only the supported cache duration choices. @param {unknown} seconds */
-function saveCatalogCacheTtl(seconds) {
-  if (!PortalCacheDurations.isChoice('catalog', seconds)) return { ok: false };
-  try {
-    withPortalPropertiesLock_(() => PropertiesService.getUserProperties().setProperty('CATALOG_CACHE_SECONDS', String(seconds)));
-    return { ok: true, seconds };
-  } catch {
-    console.error('CACHE_SETTINGS_SAVE_FAILED');
-    return { ok: false };
-  }
-}
-
-/** Shared duration for all Action Items providers; kept separate from the catalog. @param {unknown} value */
+/** Shared duration for all Action Items providers. @param {unknown} value */
 function normalizeActionsCacheTtl_(value) {
   return PortalCacheDurations.normalize('actions', value);
 }
@@ -156,31 +139,6 @@ function saveActionsCacheTtl(seconds) {
     return { ok: true, seconds };
   } catch {
     console.error('ACTIONS_CACHE_SETTINGS_SAVE_FAILED');
-    return { ok: false };
-  }
-}
-
-/** Accept a list of distinct optional schemes only; return it in canonical order, or null.
- * @param {unknown} schemes @returns {string[] | null}
- */
-function validateUnblockedUrlSchemes_(schemes) {
-  if (!Array.isArray(schemes) || schemes.some((scheme) => typeof scheme !== 'string' || !PortalUrlSchemes.optional.includes(scheme)) ||
-      new Set(schemes).size !== schemes.length) return null;
-  return PortalUrlSchemes.normalizeUnblocked(schemes);
-}
-
-/** Save which default-blocked URL schemes may be opened. Script schemes are never accepted.
- * @param {unknown} schemes
- * @returns {{ok: true, schemes: string[]} | {ok: false}}
- */
-function saveUnblockedUrlSchemes(schemes) {
-  const normalized = validateUnblockedUrlSchemes_(schemes);
-  if (!normalized) return { ok: false };
-  try {
-    withPortalPropertiesLock_(() => PropertiesService.getUserProperties().setProperty('UNBLOCKED_URL_SCHEMES', normalized.join(',')));
-    return { ok: true, schemes: normalized };
-  } catch {
-    console.error('URL_SCHEME_SETTINGS_SAVE_FAILED');
     return { ok: false };
   }
 }

@@ -2,7 +2,7 @@
 /** @param {Document} [root] @param {string} [platform] */
 export function initializeSearchShortcuts(root = document, platform = navigator.platform) {
   const mac = /Mac|iPhone|iPad|iPod/.test(platform);
-  const searches = [...root.querySelectorAll('input')].filter(input => input.id === 'search' || input.id === 'actions-search');
+  const searches = [...root.querySelectorAll('input')].filter(input => input.id === 'actions-search');
   for (const input of searches) {
     input.setAttribute('aria-keyshortcuts', mac ? 'Meta+K' : 'Control+K');
     const hint = input.parentElement?.querySelector('[data-search-shortcut]');

@@ -1,16 +1,11 @@
 <script lang="ts">
-  import { Tabs } from '@skeletonlabs/skeleton-svelte';
-  import { onMount, untrack } from 'svelte';
+  import { ToggleGroup } from '@skeletonlabs/skeleton-svelte';
+  import { onMount } from 'svelte';
   import { language } from './language-store';
-  import type { Cell } from './view';
-  import type { PortalTab } from './tabs';
+  import { type MainNavigation, panelIds } from './portal-navigation';
   import Existing from './Existing.svelte';
-  import Icon from './Icon.svelte';
-  let { tabs, selected, select, pinned }: {
-    tabs: PortalTab[]; selected: Cell<number>; select: (index: number) => void; pinned: Cell<boolean>;
-  } = $props();
-  const icons = untrack(() => tabs.map(tab => tab.button.querySelector('svg')!.cloneNode(true)));
-  const labels = ['Links', 'Inbox & Tasks', 'Calendar', 'Settings'];
+  let { panels, settings, toggle, openSettings, home, icons }: MainNavigation & {icons: SVGElement[]} = $props();
+  const labels = ['Calendar', 'Inbox & Tasks'];
   const t = (key: string) => PortalI18n.t(key, $language);
   onMount(() => {
     const layout = window.matchMedia?.('(max-width: 760px)');
@@ -21,19 +16,18 @@
   });
 </script>
 
-<Tabs style="display: contents" value={tabs[$selected].hash}
-  ids={{ root: 'portal-tabs-root', list: 'portal-navigation', trigger: value => tabs.find(tab => tab.hash === value)!.button.id,
-    content: value => tabs.find(tab => tab.hash === value)!.panel.id }}
-  onValueChange={({ value }) => { const index = tabs.findIndex(tab => tab.hash === value); if (index >= 0) select(index); }}>
-  <Tabs.List id="portal-navigation" class="portal-tabs header-tabs" aria-label={t('Portal sections')}>
-    {#each tabs as tab, index (tab.hash)}
-      <Tabs.Trigger class="tab header-tab" value={tab.hash} aria-controls={tab.panel.id}
-        aria-label={t(labels[index])} title={tab.hash === 'calendar' && $pinned ? t('Calendar · pinned') : t(labels[index])}
-        onclick={() => select(index)}>
+{#if $settings}
+  <button id="portal-back" class="btn btn-sm hover:preset-tonal" onclick={() => { home(); document.getElementById('tab-settings')?.focus(); }}>← {t('Back')}</button>
+{:else}
+  <ToggleGroup ids={{root: 'portal-navigation', item: id => id === 'calendar' ? 'tab-calendar' : 'tab-actions'}} class="header-tabs" multiple value={$panels} aria-label={t('Portal sections')}
+    onValueChange={({value}) => { const id = panelIds.find(id => value.includes(id) !== $panels.includes(id)); if (id) toggle(id); }}>
+    {#each panelIds as id, index}
+      <ToggleGroup.Item value={id} class="header-tab"
+        aria-disabled={$panels.length === 1 && $panels[0] === id}
+        aria-controls={index === 0 ? 'calendar-panel' : 'actions-panel'} aria-label={t(labels[index])} title={t(labels[index])}>
         <Existing nodes={[icons[index]]} />
-        <span class="header-tab-label">{t(labels[index])}</span>
-        {#if tab.hash === 'calendar' && $pinned}<span class="calendar-pinned-mark" aria-hidden="true"><Icon id="calendar-pin-icon" /></span>{/if}
-      </Tabs.Trigger>
+      </ToggleGroup.Item>
     {/each}
-  </Tabs.List>
-</Tabs>
+  </ToggleGroup>
+  <button id="tab-settings" class="header-tab btn-icon btn-icon-sm hover:preset-tonal" onclick={() => { openSettings(); document.getElementById('portal-back')?.focus(); }} aria-label={t('Settings')} title={t('Settings')}><Existing nodes={[icons[2]]} /></button>
+{/if}

@@ -73,7 +73,6 @@ export function initializeCalendar(placement: CalendarPlacement) {
     calendars: [],
     choicesBusy: false,
     open: placement.visible(),
-    pinned: placement.pinned(),
     now: Date.now(),
     language: document.documentElement.lang,
   });
@@ -209,7 +208,6 @@ export function initializeCalendar(placement: CalendarPlacement) {
     }
   }
   const commands: CalendarCommands = {
-    pin(pinned) { placement.pin(pinned); },
     refresh() {
       if (!state.initialized) void initialize();
       else void load(true);
@@ -304,7 +302,6 @@ export function initializeCalendar(placement: CalendarPlacement) {
     else tick();
   });
   window.addEventListener('focus', tick);
-  placement.pinned.subscribe(pinned => setState('pinned', pinned));
   placement.visible.subscribe(open => {
     setState('open', open);
     if (open && state.initialized) tick();

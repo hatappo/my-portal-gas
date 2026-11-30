@@ -16,10 +16,9 @@ function connect(app, connections = [connection]) {
   app.slackRequests[0].success({ ok: true, connections });
 }
 
-test('Slack shares eager connection metadata with Links and waits for both task providers', t => {
+test('Slack loads connection metadata and waits for both task providers', t => {
   const app = fixture(t);
   assert.equal(app.slackRequests.length, 1);
-  app.click('tab-actions');
   assert.equal(app.slackRequests.length, 1);
   app.slackRequests[0].success({ ok: true, connections: [connection] });
   assert.equal(app.slackRequests.length, 1, 'Wait for GitHub metadata before starting a batch');
@@ -44,7 +43,7 @@ test('Slack shares eager connection metadata with Links and waits for both task 
 });
 
 test('A single refresh starts GitHub and Slack together and commits only after both finish', t => {
-  const app = fixture(t); app.click('tab-actions');
+  const app = fixture(t);
   app.githubRequests[0].success({ ok: true, connections: [{ id: 'gh', label: '*@alex', login: 'alex', owner: '' }] });
   assert.equal(app.githubRequests.length, 1, 'Do not duplicate early GitHub searches');
   app.slackRequests[0].success({ ok: true, connections: [connection] });
@@ -86,7 +85,7 @@ test('Slack settings save and clear passwords, edit without revealing credential
 });
 
 test('Slack reports missing scopes and partial failures, rejects hostile URLs, and recovers', t => {
-  const app = fixture(t); app.click('tab-actions'); connect(app);
+  const app = fixture(t); connect(app);
   app.slackRequests[1].success(response([item], { error: 'RATE_LIMITED', partial: true }));
   assert.equal(app.get('action-items').querySelectorAll('li').length, 1);
   assert.match(app.get('actions-status').textContent, /レート制限/);
@@ -102,7 +101,7 @@ test('Slack reports missing scopes and partial failures, rejects hostile URLs, a
 });
 
 test('A provider metadata failure does not block the other provider and can be retried', t => {
-  const app = fixture(t); app.click('tab-actions');
+  const app = fixture(t);
   app.slackRequests[0].success({ ok: true, connections: [connection] });
   app.githubRequests[0].failure();
   assert.equal(app.slackRequests.length, 2);
@@ -112,7 +111,7 @@ test('A provider metadata failure does not block the other provider and can be r
 });
 
 test('Refresh preserves force intent while failed provider metadata is retried', t => {
-  const app = fixture(t); app.click('tab-actions');
+  const app = fixture(t);
   app.slackRequests[0].success({ ok: true, connections: [connection] });
   app.githubRequests[0].failure(); app.slackRequests[1].success(response());
   app.click('refresh-actions');
@@ -125,7 +124,7 @@ test('Refresh preserves force intent while failed provider metadata is retried',
 });
 
 test('More Slack results are informational, separate from errors, and survive refresh and language changes', t => {
-  const app = fixture(t); app.click('tab-actions'); connect(app);
+  const app = fixture(t); connect(app);
   app.slackRequests[1].success(response([item], { hasMore: true }));
   assert.equal(app.get('actions-status').hidden, true);
   assert.match(app.get('action-items').querySelector('.action-more-results').textContent, /Demo@alex.*確認上限の200件/);
@@ -140,7 +139,7 @@ test('More Slack results are informational, separate from errors, and survive re
 
 
 test('Slack labels unknown completion state in both languages and explains required scopes', t => {
-  const app = fixture(t); app.click('tab-actions'); connect(app);
+  const app = fixture(t); connect(app);
   app.slackRequests[1].success(response([{ ...item, todoState: 'unknown' }]));
   assert.match(app.get('action-items').textContent, /ToDo（状態不明）/);
   assert.equal(app.get('slack-token-permissions').querySelectorAll('ul > li').length, 5);
@@ -156,7 +155,7 @@ test('Slack labels unknown completion state in both languages and explains requi
 
 
 test('Diagnostics start collapsed, follow snapshots rather than filters, and update in both languages', t => {
-  const app = fixture(t); app.click('tab-actions'); connect(app);
+  const app = fixture(t); connect(app);
   const diagnostics = { searchTotal: 250, received: 200, eligible: 200, skipped: 0, hasMore: true, remaining: 50, completed: 198, incomplete: 1, unknown: 1, token: 'DO-NOT-RENDER' };
   app.slackRequests[1].success(response([item], { diagnostics, cached: true }));
   const host = app.get('action-diagnostics');
@@ -188,7 +187,7 @@ test('Diagnostics start collapsed, follow snapshots rather than filters, and upd
 
 
 test('Diagnostics combine the remaining flag and count without guessing an unknown quantity', t => {
-  const app = fixture(t); app.click('tab-actions'); connect(app);
+  const app = fixture(t); connect(app);
   const cases = [[50, true, '50件'], [0, false, '0件'], [null, false, '0件'], [null, true, 'あり（件数不明）'], [null, null, '不明']];
   for (let i = 0; i < cases.length; i++) {
     if (i) app.click('refresh-actions');

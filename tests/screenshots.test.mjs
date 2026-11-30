@@ -14,9 +14,9 @@ test('Default to every theme, view, and both widths', () => {
 });
 
 test('Narrow themes, views, widths, and output directory from flags', () => {
-  const options = parseOptions(['--themes', 'modern, mint', '--views', 'links,appearance', '--widths', '390', '--out', 'screenshots/modern'], themes);
+  const options = parseOptions(['--themes', 'modern, mint', '--views', 'actions,appearance', '--widths', '390', '--out', 'screenshots/modern'], themes);
   assert.deepEqual(options.themes, ['modern', 'mint']);
-  assert.deepEqual(options.views, ['links', 'appearance']);
+  assert.deepEqual(options.views, ['actions', 'appearance']);
   assert.deepEqual(options.widths, [390]);
   assert.equal(options.out, path.resolve('screenshots/modern'));
 });

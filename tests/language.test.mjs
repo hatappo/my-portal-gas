@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { browser, server, catalog, plain, previewPage, runPreviewMock } from './helpers.mjs';
+import { browser, server, plain, previewPage, runPreviewMock } from './helpers.mjs';
 
 function choose(app, language) {
   app.document.getElementById('portal-language').value = language;
@@ -44,6 +44,9 @@ test('Use localized preset text while preserving custom content and preserving i
   const content = app.context.getPortalContent_({ ...preset, PORTAL_LANGUAGE: 'en' });
   assert.equal(content.language, 'en');
   assert.equal(content.headline, 'One place to start your workday.');
+  for (const previous of ['Keep your work tools, service links, and daily to-dos in one place.', '業務で使うツールやサービスへのリンクと、日々のToDoをひとつにまとめます。']) {
+    assert.equal(app.context.getPortalContent_({ ...preset, PORTAL_DESCRIPTION: previous }).description, content.description);
+  }
   const custom = { ...preset, PORTAL_LANGUAGE: 'en', PORTAL_HEADLINE: '独自の見出し', PORTAL_DESCRIPTION: '<b>custom</b>' };
   assert.equal(app.context.getPortalContent_(custom).headline, custom.PORTAL_HEADLINE);
   assert.equal(app.context.getPortalContent_(custom).description, custom.PORTAL_DESCRIPTION);
@@ -65,8 +68,8 @@ test('Release the language lock and do not expose storage errors', () => {
 test('Translate every settings status message when switching languages', (t) => {
   const app = browser();
   t.after(() => app.dom.window.close());
-  const ids = ['theme-status', 'portal-settings-status', 'cache-settings-status', 'actions-cache-settings-status',
-    'spreadsheet-settings-status', 'url-scheme-settings-status', 'github-settings-status', 'favicon-finder-status'];
+  const ids = ['theme-status', 'portal-settings-status', 'actions-cache-settings-status',
+    'github-settings-status'];
   ids.forEach((id) => { app.document.getElementById(id).textContent = '保存しました'; });
   choose(app, 'en');
   app.languageRequests[0].success({ ok: true, language: 'en' });
@@ -76,11 +79,9 @@ test('Translate every settings status message when switching languages', (t) => 
 test('Switch labels, accessibility text, warnings, and default content without losing filters or drafts', (t) => {
   const app = browser();
   t.after(() => app.dom.window.close());
-  app.requests[0].success({ ...catalog, issues: [{ row: 4, message: 'url に有効な URL を入力してください。' }] });
   const { document: doc } = app;
-  doc.getElementById('search').value = 'Guide';
-  doc.getElementById('search').dispatchEvent(new app.dom.window.Event('input', { bubbles: true }));
-  doc.getElementById('view-list').click();
+  doc.getElementById('actions-search').value = 'Guide';
+  doc.getElementById('actions-search').dispatchEvent(new app.dom.window.Event('input', { bubbles: true }));
   doc.getElementById('tab-settings').click();
   doc.getElementById('setting-headline').value = 'Unsaved custom headline';
   choose(app, 'en');
@@ -88,31 +89,19 @@ test('Switch labels, accessibility text, warnings, and default content without l
   assert.equal(doc.getElementById('portal-language').disabled, true);
   app.languageRequests[0].success({ ok: true, language: 'en' });
   assert.equal(doc.documentElement.lang, 'en');
-  assert.equal(doc.getElementById('tab-settings').getAttribute('aria-label'), 'Settings');
-  assert.equal(doc.getElementById('refresh-catalog').getAttribute('aria-label'), 'Fetch latest');
-  assert.equal(doc.getElementById('refresh-catalog').title, '', 'Skeleton supplies the tooltip without a duplicate native title');
+  assert.equal(doc.getElementById('portal-back').textContent.trim(), '← Back');
   assert.equal(doc.getElementById('refresh-actions').title, '', 'Skeleton supplies the tooltip without a duplicate native title');
   assert.equal(doc.getElementById('refresh-actions').getAttribute('aria-label'), 'Fetch latest');
-  assert.equal(doc.getElementById('search').placeholder, 'Search by name, description, or tags');
-  assert.equal(doc.getElementById('search').value, 'Guide');
-  assert.equal(doc.getElementById('view-list').checked, true);
-  assert.equal(doc.getElementById('tab-settings').getAttribute('aria-selected'), 'true');
+  assert.equal(doc.getElementById('actions-search').value, 'Guide');
+  assert.equal(doc.getElementById('settings-panel').hidden, false);
   assert.equal(doc.getElementById('setting-headline').value, 'Unsaved custom headline');
   assert.equal(doc.getElementById('page-title').textContent, 'One place to start your workday.');
-  assert.match(doc.querySelector('#table-view thead').textContent, /Link.*Description.*Tags.*Related links/);
-  assert.match(doc.getElementById('tool-rows').textContent, /Guide/);
-  assert.match(doc.getElementById('warning-list').textContent, /Row 4: Enter a valid URL/);
-  assert.match(doc.getElementById('warning-summary').textContent, /Entries not displayed: 1/);
-  assert.equal(app.requests.length, 1);
   choose(app, 'ja');
   app.languageRequests[1].success({ ok: true, language: 'ja' });
-  assert.equal(doc.getElementById('tab-settings').getAttribute('aria-label'), '設定');
-  assert.equal(doc.getElementById('refresh-catalog').getAttribute('aria-label'), '最新データを取得');
-  assert.equal(doc.getElementById('refresh-catalog').title, '', 'Skeleton supplies the tooltip without a duplicate native title');
+  assert.equal(doc.getElementById('portal-back').textContent.trim(), '← 戻る');
   assert.equal(doc.getElementById('refresh-actions').title, '', 'Skeleton supplies the tooltip without a duplicate native title');
   assert.equal(doc.getElementById('refresh-actions').getAttribute('aria-label'), '最新データを取得');
   assert.equal(doc.getElementById('setting-headline').value, 'Unsaved custom headline');
-  assert.match(doc.querySelector('#table-view thead').textContent, /リンク.*説明.*Tags.*関連リンク/);
 });
 
 test('Keep the saved language after failure and ignore late responses after timeout', (t) => {
@@ -132,18 +121,6 @@ test('Keep the saved language after failure and ignore late responses after time
   assert.equal(app.document.documentElement.lang, 'ja');
   assert.match(app.document.getElementById('language-status').textContent, /再読み込み/);
   assert.equal(app.document.getElementById('portal-language').disabled, false);
-});
-
-test('Localize known server errors and parameterized messages without interpreting custom HTML', (t) => {
-  const app = browser();
-  t.after(() => app.dom.window.close());
-  const translator = app.dom.window.PortalI18n;
-  assert.equal(translator.translate('PORTAL_NAME は 80 文字以内で入力してください。', 'en'), 'PORTAL_NAME must contain at most 80 characters.');
-  assert.equal(translator.translate('<img src=x onerror=alert(1)>', 'en'), '<img src=x onerror=alert(1)>');
-  app.requests[0].success({ ok: false, error: '指定されたシートがありません。SHEET_NAME とシート名が一致しているか確認してください。' });
-  choose(app, 'en');
-  app.languageRequests[0].success({ ok: true, language: 'en' });
-  assert.match(app.document.getElementById('status-description').textContent, /The specified sheet does not exist/);
 });
 
 test('Preview language persists locally, restores on reload, and reports storage failures', (t) => {

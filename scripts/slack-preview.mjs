@@ -1,23 +1,8 @@
 /** Offline-only fixture. Tokens are neither persisted nor sent to Slack. */
-export function createSlackPreview(scenario, getCacheSeconds = () => 300, getLinksCacheSeconds = () => 21600) {
+export function createSlackPreview(scenario, getCacheSeconds = () => 300) {
   let connections = scenario === 'disconnected' ? [] : [{ id: '33333333-3333-4333-8333-333333333333', tokenSuffix: 'mo', label: 'Example workspace@demo-user' }];
   const fetched = new Map();
   return {
-    getSlackBookmarks(id, force = false) {
-      setTimeout(() => {
-        if (!connections.some(entry => entry.id === id)) return this.success({ ok: false, error: 'INVALID_CONNECTION' });
-        if (['unauthorized', 'rate-limit', 'scope', 'error'].includes(scenario)) return this.success({ ok: false, error: 'REQUEST_FAILED' });
-        const ttl = getLinksCacheSeconds(), key = 'links:' + id;
-        const cached = !force && ttl > 0 && fetched.has(key) && Date.now() - fetched.get(key) < ttl * 1000;
-        const fetchedAt = cached ? fetched.get(key) : Date.now();
-        fetched.delete(key);
-        if (ttl > 0 && scenario !== 'partial') fetched.set(key, fetchedAt);
-        const titles = ['Project handbook — decisions, useful links, and onboarding notes for everyone joining the project', 'デザインレビューで共有した参考資料と、次回確認したいポイントのまとめ', 'Release checklist and deployment guide'];
-        this.success({ ok: true, workspace: 'Example workspace', url: 'https://example.slack.com/',
-          items: scenario === 'empty' ? [] : titles.map((title, index) => ({ title, url: 'https://example.slack.com/archives/CDEMO/p179398746200000' + index })),
-          hasMore: scenario === 'more', partial: scenario === 'partial', error: '', fetchedAt, cached });
-      }, 450);
-    },
     getSlackConnections() { setTimeout(() => this.success({ ok: true, connections }), 200); },
     saveSlackConnection(input) {
       if ((input.token && input.token !== 'demo') || (!input.id && !input.token)) return setTimeout(() => this.success({ ok: false, error: 'INVALID_INPUT' }), 150);

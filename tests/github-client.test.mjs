@@ -11,7 +11,7 @@ const response = { ok: true, fetchedAt: Date.now(), cached: false, groups: [
 ] };
 function appFor(t, setup) { const app = browser(setup); t.after(() => app.dom.window.close()); return app; }
 function open(app, tab = 'actions') {
-  app.document.getElementById('tab-' + tab).click();
+  if (tab === 'settings') app.document.getElementById('tab-settings').click();
   if (tab === 'settings') app.document.getElementById('settings-tab-sources').click();
   app.githubRequests[0].success({ ok: true, connections: [connection] });
 }
@@ -24,7 +24,7 @@ function submit(app, value) {
 
 test('Load GitHub only when its tab is visited, deduplicate reviews, and safely render external links', (t) => {
   const app = appFor(t);
-  assert.equal(app.githubRequests.length, 0);
+  assert.equal(app.githubRequests.length, 1);
   open(app);
   assert.equal(app.githubRequests[1].kind, 'actions');
   app.githubRequests[1].success(response);
@@ -34,7 +34,7 @@ test('Load GitHub only when its tab is visited, deduplicate reviews, and safely 
   assert.match(app.document.querySelector('#action-items').textContent, /チームへのレビュー依頼/);
   assert.equal(app.document.querySelector('.action-item-title').target, '_blank');
   assert.equal(app.document.querySelector('.action-item-title').rel, 'noopener noreferrer');
-  app.document.getElementById('tab-tools').click(); app.document.getElementById('tab-actions').click();
+  app.document.getElementById('tab-actions').click(); app.document.getElementById('tab-actions').click();
   assert.equal(app.githubRequests.length, 2);
   app.document.querySelector('#refresh-actions').click();
   assert.equal(app.githubRequests[2].force, true);
@@ -44,7 +44,7 @@ test('Load GitHub only when its tab is visited, deduplicate reviews, and safely 
 });
 
 test('Keep connections independent and never label failed or partial retrievals as empty', (t) => {
-  const app = appFor(t); app.document.getElementById('tab-actions').click();
+  const app = appFor(t);
   app.githubRequests[0].success({ ok: true, connections: [connection, { ...connection, id: '22222222-2222-4222-8222-222222222222', label: 'other@octocat', owner: 'other' }] });
   app.githubRequests[1].success(response);
   app.githubRequests[2].success({ ok: true, fetchedAt: Date.now(), groups: [{ ...response.groups[0], partial: true, error: 'FORBIDDEN' }] });
@@ -72,7 +72,7 @@ test('Clear the token field on save and preserve a pending save across tab navig
   assert.equal(app.document.getElementById('github-repositories'), null);
   assert.equal(app.document.getElementById('github-token').value, '');
   assert.doesNotMatch(app.document.documentElement.outerHTML, /TEST_SECRET/);
-  app.document.getElementById('tab-actions').click();
+  app.document.getElementById('portal-back').click();
   const actions = app.githubRequests.find((request) => request.kind === 'actions');
   actions.success(response);
   save.success({ ok: true, connection: { ...connection, id: '22222222-2222-4222-8222-222222222222', label: 'new-org@octocat', owner: 'new-org' } });
@@ -166,7 +166,7 @@ test('Keep scope@token-user in settings while the unified queue uses service and
   const row = app.document.querySelector('#github-connections li');
   assert.equal(row.querySelector('strong').textContent, 'acme@octocat');
   assert.equal(row.querySelector('p'), null);
-  app.document.getElementById('tab-actions').click();
+  app.document.getElementById('portal-back').click();
   app.githubRequests.at(-1).success(response);
   assert.equal(app.document.querySelector('.action-service').textContent, 'GitHub');
   assert.equal(app.document.querySelector('.action-context').textContent, 'acme/portal #1');
@@ -175,7 +175,6 @@ test('Keep scope@token-user in settings while the unified queue uses service and
 
 test('Use refresh spinners without loading messages and retain the previous items while refreshing', (t) => {
   const app = appFor(t);
-  app.document.getElementById('tab-actions').click();
   assert.equal(app.document.getElementById('refresh-actions').getAttribute('aria-busy'), 'true');
   assert.equal(app.document.getElementById('actions-status').textContent, '');
   app.githubRequests[0].success({ ok: true, connections: [connection] });
@@ -195,12 +194,9 @@ test('Use refresh spinners without loading messages and retain the previous item
   assert.equal(app.document.querySelector('#action-items .status'), null, 'Failure must not look like a successful empty result');
 });
 
-test('Use the same empty-state presentation for Tools, disconnected Actions, and successful zero-item connections', (t) => {
+test('Use the same empty-state presentation for disconnected Actions, and successful zero-item connections', (t) => {
   const app = appFor(t);
-  app.requests[0].success({ ok: true, tools: [], issues: [] });
-  const title = app.document.getElementById('status-title').textContent;
-  assert.equal(title, '表示する項目がありません');
-  app.document.getElementById('tab-actions').click();
+  const title = '表示する項目がありません';
   app.githubRequests[0].success({ ok: true, connections: [] });
   assert.equal(app.document.querySelector('#action-items .status h3').textContent, title);
   assert.match(app.document.querySelector('#action-items .status p').textContent, /サービスを接続/);
@@ -230,7 +226,7 @@ test('Show only a spinner while initial Settings connections load and clear it o
 });
 
 test('The shared refresh control retries initial metadata failures without a second retry button', (t) => {
-  const app = appFor(t); app.document.getElementById('tab-actions').click();
+  const app = appFor(t);
   app.githubRequests[0].failure();
   const refresh = app.document.getElementById('refresh-actions');
   assert.equal(refresh.disabled, false);

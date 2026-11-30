@@ -1,9 +1,6 @@
-import { initializeSlackLinks } from './slack-links.js';
 import { initializeTokenField } from './token-field.js';
-/** @param {ReturnType<typeof import('./action-items.js').initializeActions>} actions
- * @param {ReturnType<typeof import('./client.js').initializeCatalog>} [catalog] */
-export function initializeSlack(actions, catalog) {
-  const links = catalog ? initializeSlackLinks(catalog) : undefined;
+/** @param {ReturnType<typeof import('./action-items.js').initializeActions>} actions */
+export function initializeSlack(actions) {
   /** @param {string} id */
   const el = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
   /** @param {string} key @param {Record<string, string | number>} [values] */
@@ -141,7 +138,6 @@ export function initializeSlack(actions, catalog) {
       });
     }
     actions.setSources('slack', [...sources.values()]);
-    links?.setConnections(connections);
   }
   function initialize() {
     if (initialized) return;
@@ -158,7 +154,6 @@ export function initializeSlack(actions, catalog) {
       window.clearTimeout(timeout); initializing = false;
       el('slack-settings-loading').hidden = true;
       settingsStatus.textContent = errorMessage('REQUEST_FAILED');
-      links?.connectionFailure();
       actions.setProviderState('slack', { ready: false, loading: false, error: errorMessage('REQUEST_FAILED') });
       el('retry-slack-settings').hidden = false;
     }
@@ -206,7 +201,7 @@ export function initializeSlack(actions, catalog) {
           if (!response?.ok || !response.connection) { finish(false, errorMessage(response && !response.ok ? response.error : 'REQUEST_FAILED')); return; }
           connections = [...connections.filter((connection) => connection.id !== response.connection.id), response.connection];
           sources.delete(response.connection.id);
-          finish(true, t('Connected. Links will show saved messages; Inbox & Tasks will show To-dos.'));
+          finish(true, t('Connected. To-dos appear in Inbox & Tasks.'));
         }).saveSlackConnection(input);
       }
     } catch { failure(); }
@@ -215,12 +210,11 @@ export function initializeSlack(actions, catalog) {
   add.addEventListener('click', () => edit(undefined));
   el('cancel-slack').addEventListener('click', () => { if (!busy) { form.hidden = true; token.value = ''; } });
   form.addEventListener('submit', (event) => { event.preventDefault(); mutate(); });
-  document.addEventListener('portal:refresh-links', () => { if (!initialized) initialize(); });
   document.addEventListener('portal:refresh-actions', () => { if (!initialized) initialize(); });
   el('retry-slack-settings').addEventListener('click', initialize);
   document.addEventListener('portal:tabchange', () => {
     if (!el('actions-panel').hidden || !el('settings-panel').hidden) initialize();
   });
   document.addEventListener('portal:languagechange', renderConnections);
-  if (catalog || !el('actions-panel').hidden || !el('settings-panel').hidden) initialize();
+  if (!el('actions-panel').hidden || !el('settings-panel').hidden) initialize();
 }

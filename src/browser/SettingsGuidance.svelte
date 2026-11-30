@@ -2,15 +2,6 @@
   type Section = 'sources' | 'calendar';
   // Only known application messages receive links; arbitrary server text stays plain text.
   const guidance: Record<string, { section: Section; template: string }> = {
-    'Could not load Slack saved messages. Check the connection in Sources.': {
-      section: 'sources',
-      template: 'Could not load Slack saved messages. Check the connection in {settings}.',
-    },
-    'Only part of the saved messages could be retrieved. Check the connection in Sources.': {
-      section: 'sources',
-      template:
-        'Only part of the saved messages could be retrieved. Check the connection in {settings}.',
-    },
     'Connect an inbox in Settings.': {
       section: 'sources',
       template: 'Connect an inbox in {settings}.',
@@ -18,18 +9,6 @@
     'Connect a task service in Settings.': {
       section: 'sources',
       template: 'Connect a task service in {settings}.',
-    },
-    'Set a spreadsheet ID or Google Sheets URL in Settings.': {
-      section: 'sources',
-      template: 'Set a spreadsheet ID or Google Sheets URL in {settings}.',
-    },
-    'The specified sheet does not exist. Check that SHEET_NAME matches its name.': {
-      section: 'sources',
-      template: 'The specified sheet does not exist. Check the sheet name in {settings}.',
-    },
-    'Check your spreadsheet settings.': {
-      section: 'sources',
-      template: 'Check your spreadsheet connection in {settings}.',
     },
     'Select between one and five calendars.': {
       section: 'calendar',

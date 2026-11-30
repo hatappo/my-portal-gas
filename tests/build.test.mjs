@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { browser, catalog, server } from './helpers.mjs';
+import { browser } from './helpers.mjs';
 import { sharedSources } from '../scripts/gas-sources.mjs';
 import ts from 'typescript';
 
@@ -36,7 +36,7 @@ test("Build stays offline, removes stale data, and preserves output after syntax
   assert.match(html, /class="external-link-icon"/);
   assert.match(html, /Copyright \(c\) 2026 Lucide Icons and Contributors/);
   assert.match(html, /Copyright \(c\) 2013-present Cole Bemis/);
-  for (const icon of ['external-link', 'refresh-cw', 'layout-grid', 'list', 'tool-case', 'list-checks', 'settings']) {
+  for (const icon of ['external-link', 'refresh-cw', 'list-checks', 'settings']) {
     assert.match(html, new RegExp(`class="${icon}-icon"`));
     assert.doesNotMatch(html, new RegExp(`<!-- ${icon}-icon -->`));
   }
@@ -84,27 +84,8 @@ test("Build stays offline, removes stale data, and preserves output after syntax
   assert.match(bundledStyles, /\[data-theme=dracula\]/, 'Custom Skeleton themes are bundled into the inline styles');
   assert.doesNotMatch(bundledStyles, /@supports \(color:lab/, 'No oklch fallbacks for browsers Tailwind does not support');
   assert.doesNotMatch(html, /type="module"|browser\/main.js/);
-  const app = browser((window) => { window.document.getElementById('initial-catalog').textContent = JSON.stringify(catalog); }, bundledClient.replace(/^<script>\s*/, '').replace(/\s*<\/script>\s*$/, ''), html);
+  const app = browser(() => {}, bundledClient.replace(/^<script>\s*/, '').replace(/\s*<\/script>\s*$/, ''), html);
   t.after(() => app.dom.window.close());
-  const { context } = server();
-  const englishNote = context.portalSpreadsheetColumns_('en').find((column) => column.name === 'icon').note;
-  const japaneseNote = context.portalSpreadsheetColumns_('ja').find((column) => column.name === 'icon').note;
-  assert.equal(app.dom.window.PortalI18n.t(englishNote, 'ja'), japaneseNote, 'Minification preserves note URLs and Unicode');
-  assert.equal(app.requests.length, 0, 'The built client renders embedded data without an initial RPC');
-  assert.equal(app.document.querySelectorAll('#tools > li').length, 2);
-  for (const [id, label] of [['view-cards', 'Cards'], ['view-list', 'List']]) {
-    const button = app.document.getElementById(id);
-    assert.equal(button.type, 'radio');
-    assert.equal(button.title, '');
-    assert.equal(button.getAttribute('aria-label'), label);
-    assert.equal(button.textContent.trim(), '');
-    assert.equal(button.closest('label').querySelector('svg').getAttribute('aria-hidden'), 'true');
-  }
-  app.document.querySelector('#view-list').click();
-  assert.equal(app.document.querySelectorAll('#tool-rows > tr').length, 2);
-  app.document.querySelector('#search').value = 'Guide';
-  app.document.querySelector('#search').dispatchEvent(new app.dom.window.Event('input', { bubbles: true }));
-  assert.equal(app.document.querySelectorAll('#tool-rows > tr').length, 1);
   app.document.querySelector('input[value="modern"]').click();
   app.themeRequests[0].success({ ok: true, theme: 'modern' });
   assert.equal(app.document.documentElement.dataset.theme, 'modern');
@@ -115,7 +96,7 @@ test("Build stays offline, removes stale data, and preserves output after syntax
   assert.equal(app.document.title, 'Built Portal');
   assert.equal(app.document.querySelector('#page-title').textContent, 'Built headline');
   // Node accepts these operators, but GAS rejects them. Fail before replacing output.
-  for (const relative of ['src/server/Authorization.js', 'src/server/GitHub.js', 'src/server/Settings.js', 'src/server/SpreadsheetSetup.js', 'src/shared/i18n.js']) {
+  for (const relative of ['src/server/Authorization.js', 'src/server/GitHub.js', 'src/server/Settings.js', 'src/server/Calendar.js', 'src/shared/i18n.js']) {
     const sourcePath = path.join(root, relative);
     const original = readFileSync(sourcePath, 'utf8');
     for (const operator of ['||=', '&&=', '??=']) {
@@ -127,7 +108,7 @@ test("Build stays offline, removes stale data, and preserves output after syntax
     }
     writeFileSync(sourcePath, original);
   }
-  const clientSource = path.join(root, 'src/browser/client.js');
+  const clientSource = path.join(root, 'src/browser/action-items.js');
   const validClient = readFileSync(clientSource, 'utf8');
   writeFileSync(clientSource, 'function broken(');
   assert.notEqual(build().status, 0);
@@ -135,7 +116,7 @@ test("Build stays offline, removes stale data, and preserves output after syntax
   writeFileSync(clientSource, validClient);
   const output = path.join(root, 'dist/SheetCatalog.js');
   const before = readFileSync(output, 'utf8');
-  writeFileSync(path.join(root, 'src/server/SheetCatalog.js'), 'function broken(');
+  writeFileSync(path.join(root, 'src/server/Gmail.js'), 'function broken(');
   assert.notEqual(build().status, 0);
   assert.equal(readFileSync(output, 'utf8'), before);
 });

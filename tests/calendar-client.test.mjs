@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import { browser, bundleBrowser, plain } from './helpers.mjs';
 const client = await bundleBrowser({ connectGitHub: false, connectCalendar: true });
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
-function fixture(t, pinned = true) {
+function fixture(t, shown = true) {
   let now = Date.parse('2026-11-07T12:00:00Z');
   const app = browser(window => {
-    window.localStorage.setItem('portal-calendar-pinned', String(pinned));
+    window.localStorage.setItem('portal-visible-panels', JSON.stringify(shown ? ['calendar','inbox-and-tasks'] : ['inbox-and-tasks']));
     window.Date.now = () => now;
     window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   }, client);
@@ -33,7 +33,7 @@ test('Calendar starts independently, reclassifies cached events without RPCs, an
   app.dom.window.testPortal.calendar.tick();
   assert.equal(app.document.querySelectorAll('.calendar-event[data-state="past"]:not(.is-gap)').length, 1);
   assert.equal(app.calendarRequests.length, 2, 'Clock updates do not request Google');
-  app.get('tab-actions').click(); app.get('tab-tools').click();
+  app.get('tab-settings').click(); app.get('portal-back').click();
   assert.equal(app.get('calendar-panel').hidden, false);
   app.setNow(app.getNow() + 86400000);
   app.dom.window.testPortal.calendar.tick();
@@ -63,7 +63,8 @@ test('Changing Calendar settings invalidates in-flight responses and saves only 
   save.success({ ok: true, settings: save.input }); await flush();
   old.success(app.snapshot()); await flush();
   assert.equal(app.document.querySelectorAll('.calendar-event').length, 0);
-  assert.equal(app.get('calendar-panel').hidden, false);
+  assert.equal(app.get('calendar-panel').hidden, true);
+  app.get('portal-back').click();
   assert.equal(app.calendarRequests.length, 4);
   app.calendarRequests[3].success(app.snapshot()); await flush();
   assert.ok(app.document.querySelectorAll('.calendar-event').length > 0);
@@ -190,7 +191,7 @@ test('Calendar refetches only after expiry, coalesces ticks, and backs off failu
   app.document.dispatchEvent(new app.dom.window.Event('visibilitychange'));
   assert.equal(app.calendarRequests.length, 5, 'Visibility restores expired data');
   app.calendarRequests[4].success(app.snapshot()); await flush();
-  app.document.querySelector('.calendar-panel-pin').click();
+  app.get('tab-calendar').click();
   app.setNow(app.getNow() + 16 * 60000); tick();
   assert.equal(app.calendarRequests.length, 5, 'Closed panels do not auto-fetch');
 });
@@ -270,9 +271,8 @@ test('Silencing one appointment preserves its countdown and other reminders thro
   assert.equal(app.document.activeElement, row.querySelector('.calendar-event-trigger'));
   assert.equal(app.document.querySelectorAll('.calendar-silence').length, 1);
   assert.equal(app.calendarRequests.length, 2, 'Silencing is a local interaction, not a settings update');
-  app.document.querySelector('.calendar-panel-pin').click();
   app.get('tab-settings').click();
-  app.get('tab-calendar').click();
+  app.get('portal-back').click();
   app.document.querySelector('#calendar-panel .refresh-catalog').click();
   app.calendarRequests[2].success({ ...snapshot }); await flush();
   assert.equal(app.document.querySelectorAll('.calendar-silence').length, 1);
@@ -373,16 +373,11 @@ test('Unpinned calendars defer events until selected and retain fresh data acros
   assert.equal(app.calendarRequests.length, 2);
   app.calendarRequests[1].success(app.snapshot()); await flush();
   const schedule = app.document.querySelector('.calendar-schedule');
-  app.document.querySelector('.calendar-panel-pin').click();
-  assert.equal(app.dom.window.location.hash, '#calendar', 'Pinning does not navigate');
   app.get('tab-settings').click();
-  assert.equal(app.get('calendar-panel').hidden, false);
-  app.document.querySelector('.calendar-panel-pin').focus();
-  app.document.querySelector('.calendar-panel-pin').click();
   assert.equal(app.get('calendar-panel').hidden, true);
-  assert.equal(app.document.activeElement.id, 'tab-settings');
-  app.get('tab-calendar').click();
+  app.get('portal-back').click();
+  assert.equal(app.get('calendar-panel').hidden, false);
   assert.equal(app.document.querySelector('.calendar-schedule'), schedule);
   assert.equal(app.calendarRequests.length, 2, 'Reopening uses the existing fresh snapshot');
-  assert.equal(app.dom.window.localStorage.getItem('portal-calendar-pinned'), 'false');
+  assert.equal(app.dom.window.localStorage.getItem('portal-visible-panels'), '["calendar","inbox-and-tasks"]');
 });

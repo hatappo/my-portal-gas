@@ -12,7 +12,7 @@ import { prepareInlineScript } from './inline-script.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = path.join(root, 'dist');
-// Check syntax before replacing output. Building does not access the spreadsheet.
+// Check syntax before replacing output.
 const shared = sharedSources.map((file) => {
   const code = readFileSync(path.join(root, file), 'utf8');
   checkGasSyntax(code, path.basename(file));

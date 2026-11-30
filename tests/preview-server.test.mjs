@@ -16,15 +16,15 @@ test('Consumer previews use live source when linked and refresh consumer config 
     const base = 'http://127.0.0.1:' + server.httpServer.address().port;
     const first = await (await fetch(base + '/')).text();
     assert.match(first, /first-project\/edit/);
-    assert.match(first, /portal-preview-source-[\w-]+/);
+    assert.match(first, /portal-preview-settings-[\w-]+/);
     assert.match(first, /portal-preview-actions-cache-seconds-[\w-]+/);
     assert.doesNotMatch(first, /<\?/);
     for (const url of ['/package.json', '/@fs' + config]) assert.doesNotMatch(await (await fetch(base + url)).text(), /first-project/, 'Do not serve the consumer package.json');
     if (source) {
       assert.match(first, /src="\/browser\/main.js"/);
-      const client = await (await fetch(base + '/browser/client.js')).text();
-      assert.match(client, /mountCatalogView/, 'Serve current source instead of packaged output');
-      const view = await (await fetch(base + '/browser/CatalogView.svelte')).text();
+      const client = await (await fetch(base + '/browser/action-items.js')).text();
+      assert.match(client, /initializeActions/, 'Serve current source instead of packaged output');
+      const view = await (await fetch(base + '/browser/ActionView.svelte')).text();
       assert.match(view, /svelte/, 'Compile Svelte components for linked consumer previews');
       assert.doesNotMatch(view, /<ToolCard/);
       const events = [];

@@ -15,11 +15,10 @@
         <span class="brand-name"><?= portal.brandLead ?><span><?= portal.brandRest ?></span></span>
       </div>
       <!-- preview-label -->
-      <div id="portal-navigation" class="portal-tabs" role="tablist" aria-label="Portal sections" data-i18n-aria-label="Portal sections">
-        <button type="button" id="tab-tools" class="tab" role="tab" aria-selected="true" aria-controls="directory" tabindex="0"><!-- tool-case-icon --><span>Links</span></button>
-        <button type="button" id="tab-actions" class="tab" role="tab" aria-selected="false" aria-controls="actions-panel" tabindex="-1"><!-- list-checks-icon --><span>Inbox &amp; Tasks</span></button>
-        <button type="button" id="tab-calendar" class="tab" role="tab" aria-selected="false" aria-controls="calendar-panel" tabindex="-1"><!-- calendar-days-icon --><span data-i18n="Calendar">Calendar</span></button>
-        <button type="button" id="tab-settings" class="tab settings-tab" role="tab" aria-label="Settings" data-i18n-aria-label="Settings" title="Settings" data-i18n-title="Settings" aria-selected="false" aria-controls="settings-panel" tabindex="-1"><!-- settings-icon --></button>
+      <div id="portal-navigation" class="portal-tabs" role="group" aria-label="Portal sections" data-i18n-aria-label="Portal sections">
+        <button type="button" id="tab-calendar" class="tab" aria-pressed="true" aria-controls="calendar-panel" aria-label="Calendar" data-i18n-aria-label="Calendar" title="Calendar" data-i18n-title="Calendar"><!-- calendar-days-icon --></button>
+        <button type="button" id="tab-actions" class="tab" aria-pressed="true" aria-controls="actions-panel" tabindex="0" aria-label="Inbox &amp; Tasks" title="Inbox &amp; Tasks"><!-- list-checks-icon --></button>
+        <button type="button" id="tab-settings" class="tab settings-tab" aria-label="Settings" data-i18n-aria-label="Settings" title="Settings" data-i18n-title="Settings" aria-controls="settings-panel"><!-- settings-icon --></button>
       </div>
     </header>
     <div class="portal-layout">
@@ -28,58 +27,8 @@
         <h1 id="page-title" <? if (!portal.headline) { ?>hidden<? } ?>><?= portal.headline ?></h1>
         <p class="intro-copy" <? if (!portal.description) { ?>hidden<? } ?>><?= portal.description ?></p>
       </section>
-      <section id="calendar-panel" class="calendar-panel" role="tabpanel" aria-labelledby="tab-calendar" tabindex="0" hidden></section>
-      <section class="directory" role="tabpanel" aria-labelledby="tab-tools" aria-busy="true" id="directory" tabindex="0">
-        <div class="directory-toolbar">
-          <div class="search-controls">
-            <div class="search-box input">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-              <label class="visually-hidden" for="search"><span data-i18n="Search links by name, description, or tags">Search links by name, description, or tags</span></label>
-              <input type="search" id="search" placeholder="Search by name, description, or tags" data-i18n-placeholder="Search by name, description, or tags" autocomplete="off" disabled>
-              <kbd class="kbd search-shortcut" data-search-shortcut aria-hidden="true"></kbd>
-            </div>
-          </div>
-          <div class="filter-toolbar">
-            <div class="view-switch">
-              <template id="view-cards-icon"><!-- layout-grid-icon --></template>
-              <template id="view-list-icon"><!-- list-icon --></template>
-            </div>
-            <span id="count" class="count" role="status" aria-live="polite" aria-atomic="true"></span>
-            <button type="button" id="refresh-catalog" class="refresh-catalog btn button-quiet" aria-label="Fetch latest" data-i18n-aria-label="Fetch latest" aria-describedby="catalog-freshness" title="Fetch latest" data-i18n-title="Fetch latest" aria-busy="true" disabled>
-              <!-- refresh-cw-icon -->
-              <span id="catalog-freshness" class="catalog-freshness" role="status" aria-live="polite" hidden></span>
-            </button>
-          </div>
-        </div>
-        <div id="tag-filter" class="tag-filter" hidden>
-          <div class="tag-heading" title="Filter by tags (match all)" data-i18n-title="Filter by tags (match all)"><!-- tag-icon --><span class="sr-only">Tags</span></div>
-          <div id="tags" class="tags" role="group" aria-label="Filter by tags" data-i18n-aria-label="Filter by tags"></div>
-        </div>
-        <aside id="warnings" class="warnings alert portal-alert-warning" aria-label="Data issues" data-i18n-aria-label="Data issues" hidden>
-          <div data-disclosure>
-            <span data-disclosure-title id="warning-summary"></span>
-            <div data-disclosure-content><ul id="warning-list"></ul></div>
-          </div>
-        </aside>
-        <div id="links-notices" class="links-notices" role="status" aria-live="polite" hidden></div>
-        <div id="results">
-          <ul id="tools" class="tools" aria-label="Links" data-i18n-aria-label="Links"></ul>
-          <div id="table-view" class="table-view" role="region" aria-label="Links table (scroll horizontally on narrow screens)" data-i18n-aria-label="Links table (scroll horizontally on narrow screens)" tabindex="0" hidden>
-            <table class="table">
-              <caption class="visually-hidden"><span data-i18n="Links">Links</span></caption>
-              <thead><tr><th scope="col"><span data-i18n="Link">Link</span></th><th scope="col"><span data-i18n="Description">Description</span></th><th scope="col">Tags</th><th scope="col"><span data-i18n="Related links">Related links</span></th></tr></thead>
-              <tbody id="tool-rows"></tbody>
-            </table>
-          </div>
-          <div id="status" class="status" role="status" aria-live="polite" hidden>
-            <h3 id="status-title"></h3>
-            <p id="status-description"></p>
-            <button id="reset" class="reset-button btn btn-sm" type="button" hidden><span data-i18n="Clear filters">Clear filters</span></button>
-          </div>
-        </div>
-        <noscript><p><span data-i18n="Enable JavaScript to display links.">Enable JavaScript to display links.</span></p></noscript>
-      </section>
-      <section class="action-items" role="tabpanel" aria-labelledby="tab-actions" id="actions-panel" tabindex="0" hidden>
+      <section id="calendar-panel" class="calendar-panel" role="region" aria-label="Calendar" data-i18n-aria-label="Calendar" tabindex="0" hidden></section>
+      <section class="action-items" role="region" aria-label="Inbox &amp; Tasks" id="actions-panel" tabindex="0">
         <div class="actions-toolbar inbox-tasks-toolbar">
           <div class="search-controls" id="actions-search-host">
             <div class="search-box input">
@@ -109,7 +58,7 @@
         <div id="action-diagnostics"></div>
         <template id="action-external-icon"><!-- external-link-icon --></template>
       </section>
-      <section id="settings-panel" class="settings-panel" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
+      <section id="settings-panel" class="settings-panel" role="region" aria-label="Settings" data-i18n-aria-label="Settings" tabindex="0" hidden>
         <div class="settings-tabs" role="tablist" aria-label="Settings sections" data-i18n-aria-label="Settings sections">
           <button type="button" id="settings-tab-appearance" class="tab" role="tab" aria-selected="true" aria-controls="settings-appearance-panel" tabindex="0" data-i18n="Appearance">Appearance</button>
           <button type="button" id="settings-tab-sources" class="tab" role="tab" aria-selected="false" aria-controls="settings-sources-panel" tabindex="-1">Sources</button>
@@ -145,21 +94,12 @@
             <div class="settings-field">
               <select id="portal-language" class="select" aria-labelledby="language-settings-title" aria-describedby="language-help language-status"><option value="auto" data-i18n="Automatic (browser)">Automatic (browser)</option><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
             </div>
-            <p id="language-help" data-i18n="Automatic uses your browser language, with English as the fallback. Custom text and spreadsheet data keep their original language.">Automatic uses your browser language, with English as the fallback. Custom text and spreadsheet data keep their original language.</p>
+            <p id="language-help" data-i18n="Automatic uses your browser language, with English as the fallback. Custom text keeps its original language.">Automatic uses your browser language, with English as the fallback. Custom text keeps its original language.</p>
             <p id="language-status" role="status" aria-live="polite"></p>
           </section>
         </div>
         <div id="settings-sources-panel" class="settings-subpanel" role="tabpanel" aria-labelledby="settings-tab-sources" tabindex="0" hidden>
           <div class="sources-cache-settings">
-            <div class="cache-settings">
-              <label class="settings-field" for="catalog-cache-seconds"><span data-i18n="Links cache duration">Links cache duration</span>
-                <select id="catalog-cache-seconds" class="select" data-saved-value="<?= portal.cacheSeconds ?>" aria-describedby="cache-help cache-settings-status">
-                  <!-- Generated from PortalCacheDurations.catalog. -->
-                </select>
-              </label>
-              <p id="cache-help"><span data-i18n="Reuse data for this duration. Fetch latest bypasses the cache.">Reuse data for this duration. Fetch latest bypasses the cache.</span> <span data-i18n="Saved automatically.">Saved automatically.</span></p>
-              <p id="cache-settings-status" role="status" aria-live="polite"></p>
-            </div>
             <div class="cache-settings">
               <label class="settings-field" for="actions-cache-seconds"><span data-i18n="Inbox & Tasks cache duration">Inbox & Tasks cache duration</span>
                 <select id="actions-cache-seconds" class="select" data-saved-value="<?= portal.actionsCacheSeconds ?>" aria-describedby="actions-cache-help actions-cache-settings-status">
@@ -170,49 +110,9 @@
               <p id="actions-cache-settings-status" role="status" aria-live="polite"></p>
             </div>
           </div>
-          <section id="links-spreadsheet-settings" class="display-settings" aria-labelledby="spreadsheet-settings-title">
-            <form id="spreadsheet-settings-form" class="portal-settings-form">
-              <div class="settings-heading"><h2 id="spreadsheet-settings-title"><span class="service-logo service-logo-drive" aria-hidden="true"></span><span data-i18n="Links spreadsheet">Links spreadsheet</span></h2><p data-i18n="Show links from this spreadsheet in Links. Settings are saved for your Google account.">Show links from this spreadsheet in Links. Settings are saved for your Google account.</p></div>
-              <fieldset id="spreadsheet-settings-fields">
-                <legend class="visually-hidden" data-i18n="Spreadsheet settings">Spreadsheet settings</legend>
-                <label class="settings-field"><span data-i18n="Spreadsheet ID or URL">Spreadsheet ID or URL</span><input id="setting-spreadsheet" class="input w-full" name="SPREADSHEET_ID" value="<?= portal.spreadsheetId ?>" autocomplete="off" spellcheck="false" aria-describedby="spreadsheet-help"></label>
-                <label class="settings-field"><span data-i18n="Sheet name (optional)">Sheet name (optional)</span><input id="setting-sheet-name" class="input w-full" name="SHEET_NAME" value="<?= portal.sheetName ?>" maxlength="100" autocomplete="off" aria-describedby="spreadsheet-help"></label>
-                <p id="spreadsheet-help" class="settings-help" data-i18n="Leave the sheet name blank to use the first sheet. The tab selected in a pasted URL is ignored. Saving does not change spreadsheet permissions.">Leave the sheet name blank to use the first sheet. The tab selected in a pasted URL is ignored. Saving does not change spreadsheet permissions.</p>
-                <div class="settings-form-actions"><button type="submit" class="settings-save btn preset-filled-primary-500" data-i18n="Save changes">Save changes</button><button type="button" id="create-spreadsheet" class="settings-reset btn" aria-describedby="create-spreadsheet-help" data-i18n="Create new spreadsheet">Create new spreadsheet</button><button type="button" id="reload-spreadsheet" class="settings-reset btn" hidden data-i18n="Reload portal">Reload portal</button></div>
-              </fieldset>
-              <p id="create-spreadsheet-help" class="settings-help" data-i18n="Create a new spreadsheet with a ready-to-use table when no spreadsheet ID is saved or entered. Existing spreadsheets are never initialized.">Create a new spreadsheet with a ready-to-use table when no spreadsheet ID is saved or entered. Existing spreadsheets are never initialized.</p>
-              <a id="open-spreadsheet-link" class="link footer-link" data-url="<?= portal.spreadsheetUrl ?>" target="_blank" rel="noopener noreferrer" hidden><span data-i18n="Open spreadsheet">Open spreadsheet</span> <!-- external-link-icon --><span class="visually-hidden" data-i18n="(opens in a new tab)">(opens in a new tab)</span></a>
-              <p id="spreadsheet-settings-status" class="settings-form-status" role="status" aria-live="polite"></p>
-            </form>
-            <div data-disclosure class="tools-advanced-settings">
-              <span data-disclosure-title data-i18n="Advanced settings">Advanced settings</span>
-              <div data-disclosure-content>
-                <fieldset id="url-scheme-settings" class="cache-settings url-scheme-settings" data-saved-value="<?= portal.unblockedUrlSchemes ?>" aria-describedby="url-scheme-help url-scheme-settings-status">
-                  <legend data-i18n="Blocked URL schemes">Blocked URL schemes</legend>
-                  <div class="url-scheme-choices"><!-- Generated from PortalUrlSchemes.optional. --></div>
-                  <p id="url-scheme-help" data-i18n="Links with a checked scheme are shown but cannot be opened. javascript: and vbscript: are always blocked. Changes are saved automatically.">Links with a checked scheme are shown but cannot be opened. javascript: and vbscript: are always blocked. Changes are saved automatically.</p>
-                  <p id="url-scheme-settings-status" role="status" aria-live="polite"></p>
-                </fieldset>
-                <section class="display-settings favicon-finder" aria-labelledby="favicon-finder-title">
-                  <div class="settings-heading"><h3 id="favicon-finder-title" data-i18n="Favicon finder">Favicon finder</h3><p data-i18n="When a tool shows the 🌐 fallback, find the icon URL to put in its icon column.">When a tool shows the 🌐 fallback, find the icon URL to put in its icon column.</p></div>
-                  <p><a id="favicon-finder-link" class="bookmarklet-link btn preset-outlined-surface-300-700 bg-transparent" draggable="true"><span aria-hidden="true">🔍</span> <span data-i18n="Find favicon">Find favicon</span></a></p>
-                  <p class="settings-help" data-i18n="Drag the link above to your bookmarks bar. Then open the page whose icon you need and click the bookmark to show its icon URL.">Drag the link above to your bookmarks bar. Then open the page whose icon you need and click the bookmark to show its icon URL.</p>
-                  <div data-disclosure class="settings-help">
-                    <span data-disclosure-title data-i18n="If dragging does not work">If dragging does not work</span>
-                    <div data-disclosure-content>
-                      <p data-i18n="Click to select the code and copy with Ctrl+C or ⌘C. Create a bookmark manually and paste it as the URL.">Click to select the code and copy with Ctrl+C or ⌘C. Create a bookmark manually and paste it as the URL.</p>
-                      <textarea id="favicon-finder-code" class="bookmarklet-code textarea textarea-sm w-full" rows="3" readonly spellcheck="false" aria-label="Bookmarklet code" data-i18n-aria-label="Bookmarklet code"></textarea>
-                    </div>
-                  </div>
-                  <p id="favicon-finder-status" class="settings-form-status" role="status" aria-live="polite"></p>
-                </section>
-              </div>
-            </div>
-          </section>
           <section id="gmail-settings-host" class="display-settings gmail-settings" aria-labelledby="gmail-settings-title"></section>
           <section class="display-settings slack-settings" aria-labelledby="slack-settings-title">
-            <div class="settings-heading"><h2 id="slack-settings-title"><span class="service-logo service-logo-slack" aria-hidden="true"></span>Slack</h2><p data-i18n="Show saved messages in Links and incomplete To-dos in the Tasks section of Inbox & Tasks.">Show saved messages in Links and incomplete To-dos in the Tasks section of Inbox & Tasks.</p></div>
-            <p class="settings-help" data-i18n="Saved messages: up to 200 per connection, newest posts first, with no date limit. Results may differ from Slack’s Saved view.">Saved messages: up to 200 per connection, newest posts first, with no date limit. Results may differ from Slack’s Saved view.</p>
+            <div class="settings-heading"><h2 id="slack-settings-title"><span class="service-logo service-logo-slack" aria-hidden="true"></span>Slack</h2><p data-i18n="Show incomplete To-dos in the Tasks section of Inbox & Tasks.">Show incomplete To-dos in the Tasks section of Inbox & Tasks.</p></div>
             <p class="settings-help" data-i18n="Check up to 200 To-do posts per connection from the last 31 days, newest first, including completed ones. This limit is fixed. Exclude completed To-dos without fetching replacements. Unavailable states appear as unknown. Dates refer to posting, not To-do registration; results may differ from Slack’s To-dos view.">Check up to 200 To-do posts per connection from the last 31 days, newest first, including completed ones. This limit is fixed. Exclude completed To-dos without fetching replacements. Unavailable states appear as unknown. Dates refer to posting, not To-do registration; results may differ from Slack’s To-dos view.</p>
             <div data-disclosure class="slack-token-help settings-help">
               <span data-disclosure-title data-i18n="Slack app setup and permissions">Slack app setup and permissions</span>
@@ -317,9 +217,6 @@
     <footer class="site-footer">
       <nav aria-label="Management links" data-i18n-aria-label="Management links">
         <a class="link footer-link project-link" href="<?= projectUrl ?>" target="_blank" rel="noopener noreferrer">GAS <!-- external-link-icon --><span class="visually-hidden"><span data-i18n="(opens in a new tab)">(opens in a new tab)</span></span></a>
-        <? if (portal.spreadsheetUrl) { ?>
-        <a class="link footer-link spreadsheet-link" href="<?= portal.spreadsheetUrl ?>" target="_blank" rel="noopener noreferrer">Spreadsheet <!-- external-link-icon --><span class="visually-hidden"><span data-i18n="(opens in a new tab)">(opens in a new tab)</span></span></a>
-        <? } ?>
         <!-- repository-link -->
       </nav>
     </footer>
@@ -336,7 +233,6 @@
     <template id="calendar-silence-icon"><!-- bell-off-icon --></template>
     <template id="gmail-refresh-icon"><!-- refresh-cw-icon --></template>
     <template id="calendar-refresh-icon"><!-- refresh-cw-icon --></template>
-    <script type="application/json" id="initial-catalog"><?!= initialCatalogJson ?></script>
     <script type="module" src="/browser/main.js"></script>
   </body>
 </html>

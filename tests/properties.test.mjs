@@ -26,14 +26,12 @@ test("Initialize User Properties without accessing Script Properties or repeatin
   assert.deepEqual(result, userValues);
   assert.deepEqual(Object.keys(userValues).sort(), [
     'PORTAL_NAME', 'PORTAL_ICON', 'PORTAL_HEADLINE', 'PORTAL_DESCRIPTION', 'PORTAL_THEME', 'PORTAL_LANGUAGE',
-    'CATALOG_CACHE_SECONDS', 'ACTIONS_CACHE_SECONDS', 'CALENDAR_SETTINGS', 'SPREADSHEET_ID', 'SHEET_NAME',
-    'UNBLOCKED_URL_SCHEMES', 'SIDE_PANEL_EXTENSION_IDS', 'OTHER',
+    'ACTIONS_CACHE_SECONDS', 'CALENDAR_SETTINGS',
+    'SIDE_PANEL_EXTENSION_IDS', 'OTHER',
   ].sort());
   assert.equal(userValues.PORTAL_NAME, 'My Portal');
   assert.equal(userValues.PORTAL_ICON, '');
   assert.equal(userValues.PORTAL_THEME, 'forest');
-  assert.equal(userValues.SPREADSHEET_ID, '');
-  assert.equal(userValues.SHEET_NAME, '');
   assert.equal(userValues.SIDE_PANEL_EXTENSION_IDS, '');
   assert.equal(userValues.OTHER, 'user-keep');
   assert.equal(scriptValues.PORTAL_ICON, undefined);
@@ -61,7 +59,7 @@ test('Render an unconfigured portal without consulting Script Properties', () =>
   let scriptReads = 0;
   const output = { setTitle() { return this; }, setFaviconUrl() { return this; }, addMetaTag() { return this; } };
   const template = { evaluate: () => output };
-  const { context, calls } = server({
+  const { context } = server({
     PropertiesService: {
       getScriptProperties() { scriptReads++; throw new Error('Script Properties must not be read'); },
       getUserProperties: () => ({
@@ -75,13 +73,8 @@ test('Render an unconfigured portal without consulting Script Properties', () =>
   });
   assert.equal(context.doGet(), output);
   assert.equal(template.portal.name, 'My Portal');
-  assert.equal(template.portal.spreadsheetUrl, '');
-  assert.equal(JSON.parse(template.initialCatalogJson).ok, false);
-  assert.equal(context.getCatalog().ok, false);
+  assert.equal(typeof context.getCatalog, 'undefined');
   assert.equal(scriptReads, 0);
-  assert.equal(calls.length, 0);
-  assert.equal(userProperties.SPREADSHEET_ID, '');
-  assert.equal(userProperties.SHEET_NAME, '');
 });
 
 
@@ -108,7 +101,7 @@ test('Editor authorization changes no settings and initialization does not expli
   assert.deepEqual(userProperties, { PORTAL_NAME: 'Keep me', PORTAL_HEADLINE: '' });
   assert.equal(checks, 2);
   consentRequired = true;
-  assert.equal(Object.keys(app.context.getPortalUserProperties_()).length, 13);
+  assert.equal(Object.keys(app.context.getPortalUserProperties_()).length, 9);
   assert.equal(checks, 2, 'Automatic initialization must not invoke the consent flow');
   assert.equal(userProperties.PORTAL_NAME, 'Keep me');
   assert.equal(userProperties.PORTAL_HEADLINE, '');

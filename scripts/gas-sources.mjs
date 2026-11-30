@@ -4,10 +4,8 @@
  */
 export const sharedSources = [
   'src/shared/i18n.js',
-  'src/shared/url-schemes.js',
   'src/shared/side-panel.js',
   'src/shared/themes.js',
-  'src/shared/catalog-rules.js',
   'src/shared/cache-durations.js',
   'src/shared/slack-settings.js',
   'src/shared/calendar.js',
@@ -17,8 +15,9 @@ export const sharedSources = [
 // Keep editor entry points in their own file for easy discovery in the GAS editor.
 export const serverGroups = {
   'Authorization.js': ['Authorization'],
-  'Code.js': ['Settings', 'SpreadsheetSetup', 'GitHub', 'Slack', 'Calendar', 'Gmail', 'Code'],
-  'Catalog.js': ['Catalog'],
-  'SheetCatalog.js': ['SheetCatalog', 'BookmarkImport'],
+  'Code.js': ['Settings', 'GitHub', 'Slack', 'Code'],
+  // Preserve the deployed filenames when pushing into existing GAS projects.
+  'Catalog.js': ['Calendar'],
+  'SheetCatalog.js': ['Gmail'],
 };
 export const serverSources = Object.values(serverGroups).flat().map((name) => `src/server/${name}.js`);
