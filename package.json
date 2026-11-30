@@ -1,6 +1,6 @@
 {
   "name": "my-portal-gas",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "A personal work portal built with Google Apps Script.",
   "type": "module",
   "packageManager": "npm@12.2.2",
@@ -20,7 +20,7 @@
     "pack:local": "npm run build && node scripts/pack-local.mjs",
     "build:favicons": "node scripts/build-favicons.mjs",
     "screenshots": "node scripts/screenshots.mjs",
-    "test:browser": "node --test tests/browser/*.test.mjs",
+    "test:browser": "node --test --test-concurrency=2 tests/browser/*.test.mjs",
     "probe:slack": "node scripts/slack-probe.mjs",
     "security:scan": "node scripts/security-scan.mjs"
   },
