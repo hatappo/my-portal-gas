@@ -259,6 +259,9 @@ test('Silencing one appointment preserves its countdown and other reminders thro
   const app = fixture(t);
   app.calendarRequests[0].success({ ok: true, settings: app.settings }); await flush();
   const snapshot = app.snapshot();
+  let badge;
+  const unsubscribe = app.dom.window.testPortal.calendar.reminder.subscribe(value => { badge = plain(value); });
+  t.after(unsubscribe);
   snapshot.events.push({ ...snapshot.events[1], id: 'another-next', title: 'Another next' });
   app.calendarRequests[1].success(snapshot); await flush();
   assert.equal(app.document.querySelectorAll('.calendar-silence').length, 2);
@@ -276,6 +279,10 @@ test('Silencing one appointment preserves its countdown and other reminders thro
   app.document.querySelector('#calendar-panel .refresh-catalog').click();
   app.calendarRequests[2].success({ ...snapshot }); await flush();
   assert.equal(app.document.querySelectorAll('.calendar-silence').length, 1);
+  assert.deepEqual(badge, { start: snapshot.events[1].start, minutes: 5 });
+  app.document.querySelector('.calendar-silence').click();
+  await flush();
+  assert.equal(badge, null, 'Silencing every event at the next start time clears the badge');
   // Rescheduling the silenced event creates a new reminder, without muting future events.
   snapshot.events[1] = { ...snapshot.events[1], start: snapshot.events[1].start + 60000, end: snapshot.events[1].end + 60000 };
   app.document.querySelector('#calendar-panel .refresh-catalog').click();
@@ -285,6 +292,7 @@ test('Silencing one appointment preserves its countdown and other reminders thro
   assert.match(active.querySelector('.calendar-event-title').textContent.trim(), /next/);
   assert.equal(active.querySelector('.calendar-next-badge').textContent.trim(), '次の予定 1分後');
   assert.ok(active.querySelector('.calendar-silence'));
+  assert.deepEqual(badge, { start: snapshot.events[1].start, minutes: 5 });
 });
 
 test('Calendar choice errors stay beside Load calendars and remain separate from save results', async t => {

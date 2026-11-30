@@ -12,5 +12,5 @@ import { allowSidePanel, notifySidePanelReady } from './side-panel-bridge';
 
 if (allowSidePanel()) {
   const portal = initializePortal();
-  notifySidePanelReady(portal.navigation);
+  notifySidePanelReady(portal.navigation, portal.calendar.reminder);
 }

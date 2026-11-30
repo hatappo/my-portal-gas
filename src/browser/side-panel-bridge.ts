@@ -1,5 +1,5 @@
 import { allowedPanelAncestor, READY_MESSAGE } from './side-panel-protocol';
-import { installExternalNavigation, type PortalNavigation, type PanelConnection } from './external-navigation';
+import { installExternalNavigation, type PortalNavigation, type PanelConnection, type ReminderSource } from './external-navigation';
 let connection: PanelConnection | undefined;
 /** Reject unauthorized embedding before mounting controls or starting any RPCs. */
 export function allowSidePanel(): boolean {
@@ -28,10 +28,11 @@ export function allowSidePanel(): boolean {
   document.getElementById('side-panel-guard')?.remove();
   return true;
 }
-export function notifySidePanelReady(navigation?: PortalNavigation) {
+export function notifySidePanelReady(navigation?: PortalNavigation, reminder?: ReminderSource) {
   if (!connection) return;
   const { origin, nonce, external } = connection;
-  const bridge = external && navigation ? installExternalNavigation(connection, navigation) : undefined;
+  const bridge = external && navigation ? installExternalNavigation(connection, navigation, reminder) : undefined;
   const capabilities = bridge ? ['navigation-v3'] : [];
+  if (bridge && reminder) capabilities.push('calendar-badge-v1');
   window.top?.postMessage({ type: READY_MESSAGE, nonce, capabilities, navigation: bridge?.snapshot() }, origin);
 }

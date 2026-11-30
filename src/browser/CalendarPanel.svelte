@@ -83,6 +83,15 @@
         )
       : [],
   );
+  // Only real events marked Next by the timeline qualify. Tied events share a badge
+  // until every reminder at that start time has been silenced.
+  $effect(() => {
+    const start = slots.find(slot => !slot.gap && slot.start > view.now)?.start;
+    const minutes = view.settings.alertMinutes;
+    const audible = start !== undefined && minutes > 0 &&
+      slots.some(slot => !slot.gap && slot.start === start && !silenced.has(reminderKey(slot)));
+    commands.updateReminder(audible ? { start, minutes } : null);
+  });
   let lastEvent = $derived(
     slots
       .filter((slot) => !slot.gap)

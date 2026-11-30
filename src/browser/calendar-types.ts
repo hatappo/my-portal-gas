@@ -15,7 +15,9 @@ export interface CalendarViewState {
   now: number;
   language: string;
 }
+export type CalendarReminder = { start: number; minutes: number } | null;
 export interface CalendarCommands {
+  updateReminder(reminder: CalendarReminder): void;
   refresh(): void;
   loadChoices(): void;
   save(settings: CalendarSettings): void;
