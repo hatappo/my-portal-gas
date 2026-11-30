@@ -282,7 +282,9 @@ test('Silencing one appointment preserves its countdown and other reminders thro
   assert.deepEqual(badge, { start: snapshot.events[1].start, minutes: 5 });
   app.document.querySelector('.calendar-silence').click();
   await flush();
-  assert.equal(badge, null, 'Silencing every event at the next start time clears the badge');
+  assert.equal(app.document.querySelectorAll('.calendar-event.is-approaching').length, 0);
+  assert.deepEqual(badge, { start: snapshot.events[1].start, minutes: 5 },
+    'The toolbar countdown continues even after all simultaneous portal reminders are silenced');
   // Rescheduling the silenced event creates a new reminder, without muting future events.
   snapshot.events[1] = { ...snapshot.events[1], start: snapshot.events[1].start + 60000, end: snapshot.events[1].end + 60000 };
   app.document.querySelector('#calendar-panel .refresh-catalog').click();
